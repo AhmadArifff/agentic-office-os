@@ -1,0 +1,146 @@
+{
+  "project_name": "agentic-office-os",
+  "primary_goal": "Agentic Office OS SaaS: Living 3D Virtual Office (Swappable VRM/GLB Humanoid Agents), Mission Control OODA, Asset Forge, and Supabase Multi-Tenant Platform",
+  "current_stage": "PHASE_2_READY",
+  "qa_policy": "tier0-auto_tier12-ondemand",
+  "tracker_file": "DEVELOPMENT_TRACKER.md",
+  "design_file": "DESIGN.md",
+  "visual_anchor": "scratch/ui-references/simulation-command-dashboard-goal.jpg",
+  "adopted_skills": [
+    "frontend",
+    "backend",
+    "database-architect",
+    "supabase",
+    "3d-configurator-simulator",
+    "threejs-fundamentals",
+    "threejs-animation",
+    "threejs-lighting",
+    "threejs-interaction",
+    "pixelfx",
+    "diorama",
+    "shadcn-ui",
+    "untitled-ui",
+    "motion",
+    "unslop",
+    "logo-design",
+    "defensive-security-review",
+    "antislop",
+    "antislop-ui",
+    "antislop-human",
+    "qa",
+    "playwright-skill",
+    "tech-critic",
+    "goal-tracker"
+  ],
+  "skill_activation_log": [
+    "2026-12-04: antislop (Mode 1 DURING), antislop-ui, antislop-human (contrast-check.py 5/5 PASS), threejs-animation, database-architect (sql_audit.py HIGH=0), supabase (supabase_audit.py 0 findings)",
+    "2026-12-04: goal-tracker, rules/32-visual-first-engineering (Visual Anchor simulation-command-dashboard-goal.jpg locked via Opsi A), antislop-human (contrast-check.py 12/12 PASS for 5-zone Cyber Command palette on #121720 & #18202C)"
+  ],
+  "active_subtask": {
+    "id": "T-04",
+    "task": "Fase 2 (P2-01..P2-03): Koneksi Supabase live (Auth getClaims + Workspace seed), BYOK AES-256-GCM Vault, & Mesin OODA nyata via Gemini API",
+    "owner_role": "backend-engineer",
+    "status": "pending",
+    "rework_iteration_count": 0
+  },
+  "subtasks": [
+    {
+      "id": "T-01",
+      "task": "Fase 0: Scaffold spoke .agents, DESIGN.md (antislop DURING), SOURCES.md, & migrasi Supabase 0001_initial_agentic_office.sql (RLS + 3 Storage Buckets)",
+      "owner_role": "backend-engineer",
+      "status": "done",
+      "rework_iteration_count": 0
+    },
+    {
+      "id": "T-02",
+      "task": "Fase 1: Bangun Swappable Avatar Adapter (.vrm/.glb/.vrma), Humanoid Skeletal Animator, 4 Hero VRM Agents berpakaian lengkap, & 4-Zone 3D Living Office",
+      "owner_role": "frontend-engineer",
+      "status": "done",
+      "rework_iteration_count": 1
+    },
+    {
+      "id": "T-03",
+      "task": "Fase 1 QA & Visual Gate: Verifikasi tsc, next build, sql_audit.py, supabase_audit.py (0 temuan), contrast-check.py (5/5 PASS), & Playwright Visual QA (0 error/warning; Style 1 VRM disetujui user)",
+      "owner_role": "qa-engineer",
+      "status": "done",
+      "rework_iteration_count": 0
+    },
+    {
+      "id": "T-04",
+      "task": "Fase 2 (P2-01..P2-03): Koneksi Supabase live (Auth getClaims + Workspace seed), BYOK AES-256-GCM Vault, & Mesin OODA nyata via Gemini API",
+      "owner_role": "backend-engineer",
+      "status": "pending",
+      "rework_iteration_count": 0
+    },
+    {
+      "id": "T-05",
+      "task": "Fase 2B (P2-04..P2-06): Supabase Realtime Broadcast + Ekspansi 24-Role Roster (Active Pool 6-8 VRM) + Simulation Command Dashboard HUD live (Left Agent Status, Bottom Log & Trend, Right Network Graph, Telemetry Charts & Task Pipeline; toggle ke Studio Mode) + Playwright E2E",
+      "owner_role": "frontend-engineer",
+      "status": "pending",
+      "rework_iteration_count": 0
+    },
+    {
+      "id": "T-06",
+      "task": "Fase 3 (P3-00..P3-04): 5-Zone Isometric Cyber-Command 3D Office Upgrade (Strategy Command Podium, Live 3D Kanban Wall, Fiber-Optic Handoff Streams, QA PASSED/FAILED badges, Courier Drones, Seated LOD 60fps) + 3D Room Builder + Modular Avatar Customizer + Asset Forge + pgmq Orphan Cleanup",
+      "owner_role": "frontend-engineer",
+      "status": "pending",
+      "rework_iteration_count": 0
+    },
+    {
+      "id": "T-07",
+      "task": "Fase 4 (P4-01..P4-04): Isolated Sandbox Workers (Docker/E2B), Token Metering/Billing SaaS, Commercial Avatar/License Sign-Off, & Final Delivery Gate",
+      "owner_role": "security-engineer",
+      "status": "pending",
+      "rework_iteration_count": 0
+    }
+  ],
+  "established_constraints": [
+    {
+      "id": "C-01",
+      "category": "performance",
+      "constraint": "Gunakan Server Components sebagai default; tandai use client hanya pada komponen interaktif; batasi WebGL devicePixelRatio <= 2.0 dan panggil .dispose() saat swap avatar/skin",
+      "locked": true
+    },
+    {
+      "id": "C-02",
+      "category": "styling",
+      "constraint": "Patuhi DESIGN.md & antislop Mode 1 DURING: matte 2D HUD (#0B0F14/#121720/#18202C), 1 aksen fokus HUD #38BDF8, maks 2 glass overlays di atas 3D canvas, maks 1 focus glow di HUD, kontras WCAG AA >= 4.5:1 (terverifikasi 12/12 PASS termasuk 5 zona 3D), dan 0 em dash",
+      "locked": true
+    },
+    {
+      "id": "C-VISUAL-ANCHOR",
+      "category": "visual_goal",
+      "constraint": "Visual Anchor scratch/ui-references/simulation-command-dashboard-goal.jpg dikunci via Opsi A untuk Fase 2B (Simulation Command Dashboard HUD live + toggle Studio Mode) & Fase 3 (5-Zone Isometric Cyber-Command 3D Office: Strategy Podium, Live 3D Kanban Wall, Fiber-Optic Handoff Streams, QA PASSED/FAILED badges, Courier Drones, Active Pool 6-8 VRM + seated LOD 60fps; 100% data nyata OODA/Supabase tanpa metrik dummy)",
+      "locked": true
+    },
+    {
+      "id": "C-VISUAL-SKIN",
+      "category": "3d_avatar",
+      "constraint": "Style 1 (Stylized Modern / Anime Halus .vrm via @pixiv/three-vrm) disetujui sebagai default; wajib pertahankan Swappable Avatar Adapter agar siap swap ke Style 2 (.glb Semi-Realistis) tanpa rewrite; larang karakter kotak-kotak Roblox",
+      "locked": true
+    },
+    {
+      "id": "C-SUPABASE",
+      "category": "database_storage",
+      "constraint": "Supabase Aktif: Server Auth wajib getClaims()/getUser() (larang getSession() & user_metadata authz), isolasi bucket public-avatar-packs/public-office-props vs private-workspace-artifacts (RLS SELECT+INSERT+UPDATE+DELETE), pin versi @supabase/*, dan hapus objek Storage hanya via Storage API",
+      "locked": true
+    },
+    {
+      "id": "C-NO-SELF-REVIEW",
+      "category": "governance",
+      "constraint": "Pertahankan constraint DB builder_role <> reviewer_role (No Self-Review) dan rework_iteration_count <= 3 (Circuit Breaker); kunci BYOK user wajib terenkripsi AES-256-GCM di server",
+      "locked": true
+    }
+  ],
+  "open_questions": [
+    "Saat mulai Fase 2, konfirmasi apakah user sudah membuat project Supabase cloud/lokal dan sudah menyiapkan Gemini API key untuk tes BYOK."
+  ],
+  "last_reviewer_verdict": {
+    "role": "qa-engineer",
+    "result": "approved",
+    "note": "Fase 1 Visual Gate lulus: tsc --noEmit PASS, next build PASS, supabase_audit.py 0 findings, sql_audit.py HIGH=0, WCAG AA contrast 5/5 PASS, Playwright QA 0 console errors & 0 warnings, dan Style 1 disetujui user."
+  },
+  "git_autopush_enabled": false,
+  "database": "supabase",
+  "architecture_standard": "clean"
+}

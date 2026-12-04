@@ -1,0 +1,784 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Boxes,
+  CheckCircle2,
+  Compass,
+  Moon,
+  Play,
+  RotateCcw,
+  Send,
+  ShieldCheck,
+  Sliders,
+  Sun,
+} from 'lucide-react';
+import {
+  AgentAnimState,
+  HERO_AGENTS,
+  ROOM_ZONES,
+  RoomZoneId,
+  SkinPackId,
+} from '@/data/roster';
+import {
+  ActiveWalkCommand,
+  OfficeViewport3D,
+} from '@/components/OfficeViewport3D';
+import {
+  ActivityLogEntry,
+  AgentInspector,
+} from '@/components/AgentInspector';
+import { MissionControlView } from '@/components/MissionControlView';
+import { AssetForgePanel } from '@/components/AssetForgePanel';
+import type { LightingPreset } from '@/lib/office-scene';
+
+type WorkspaceTab = 'office' | 'mission' | 'forge';
+
+function formatNow(): string {
+  const now = new Date();
+  return now.toTimeString().slice(0, 8);
+}
+
+const INITIAL_STATES: Record<string, AgentAnimState> = HERO_AGENTS.reduce(
+  (acc, agent) => {
+    acc[agent.id] = agent.initialState;
+    return acc;
+  },
+  {} as Record<string, AgentAnimState>
+);
+
+const INITIAL_LOGS: ActivityLogEntry[] = [
+  {
+    id: 'init-1',
+    time: '09:00:01',
+    agentName: 'Aria',
+    text: 'Command Lobby siap. 4 Hero Agents (Style 1 VRM Halus) aktif untuk Visual Gate Fase 1.',
+    tone: 'info',
+  },
+  {
+    id: 'init-2',
+    time: '09:00:04',
+    agentName: 'Raka',
+    text: 'Skema Supabase 0001_initial_agentic_office.sql + Private Bucket RLS siap diaudit.',
+    tone: 'build',
+  },
+  {
+    id: 'init-3',
+    time: '09:00:08',
+    agentName: 'Bima',
+    text: 'Aturan No Self-Review aktif: output Raka wajib diverifikasi independen di QA Vault.',
+    tone: 'qa',
+  },
+];
+
+export default function AgenticOfficePage() {
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('office');
+  const [selectedAgentId, setSelectedAgentId] = useState<string>('raka');
+  const [agentStates, setAgentStates] =
+    useState<Record<string, AgentAnimState>>(INITIAL_STATES);
+  const [lightingPreset, setLightingPreset] =
+    useState<LightingPreset>('studio_day');
+  const [activeSkinPack, setActiveSkinPack] =
+    useState<SkinPackId>('vrm_stylized');
+  const [customAvatarUrls, setCustomAvatarUrls] = useState<
+    Record<string, { url: string; ext: 'vrm' | 'glb' }>
+  >({});
+  const [customAvatarLabels, setCustomAvatarLabels] = useState<
+    Record<string, string>
+  >({});
+  const [customVrmaUrl, setCustomVrmaUrl] = useState<string | null>(null);
+  const [customVrmaLabel, setCustomVrmaLabel] = useState<string | null>(null);
+
+  const [cameraFocus, setCameraFocus] = useState<{
+    kind: 'overview' | 'zone' | 'agent';
+    id: string;
+    seq: number;
+  }>({ kind: 'overview', id: 'overview', seq: 0 });
+
+  const [activeWalk, setActiveWalk] = useState<ActiveWalkCommand | null>(null);
+  const [oodaStage, setOodaStage] = useState<string>('observe');
+  const [simRunning, setSimRunning] = useState<boolean>(false);
+  const [pendingApproval, setPendingApproval] = useState<boolean>(false);
+  const [reworkCount, setReworkCount] = useState<number>(0);
+  const [activePrompt, setActivePrompt] = useState<string>(
+    'Buat fitur upload dokumen KTP aman di Supabase Private Bucket + RLS'
+  );
+  const [commandInput, setCommandInput] = useState<string>('');
+  const [logs, setLogs] = useState<ActivityLogEntry[]>(INITIAL_LOGS);
+
+  const timersRef = useRef<number[]>([]);
+  const walkSeqRef = useRef(1);
+
+  const clearSimTimers = useCallback(() => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => clearSimTimers();
+  }, [clearSimTimers]);
+
+  // Allow Escape key to dismiss floating approval card cleanly
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && pendingApproval) {
+        setPendingApproval(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pendingApproval]);
+
+  const pushLog = useCallback(
+    (agentName: string, text: string, tone: ActivityLogEntry['tone']) => {
+      setLogs((prev) => [
+        {
+          id: `${Date.now()}-${Math.random().toString(16).slice(2, 7)}`,
+          time: formatNow(),
+          agentName,
+          text,
+          tone,
+        },
+        ...prev.slice(0, 29),
+      ]);
+    },
+    []
+  );
+
+  const selectedAgent = useMemo(
+    () =>
+      HERO_AGENTS.find((a) => a.id === selectedAgentId) ?? HERO_AGENTS[1],
+    [selectedAgentId]
+  );
+
+  const handleSelectAgent = useCallback((agentId: string) => {
+    setSelectedAgentId(agentId);
+  }, []);
+
+  const handleFocusAgent = useCallback((agentId: string) => {
+    setSelectedAgentId(agentId);
+    setActiveTab('office');
+    setCameraFocus((prev) => ({ kind: 'agent', id: agentId, seq: prev.seq + 1 }));
+  }, []);
+
+  const handleFocusZone = useCallback((zoneId: RoomZoneId | 'overview') => {
+    setCameraFocus((prev) =>
+      zoneId === 'overview'
+        ? { kind: 'overview', id: 'overview', seq: prev.seq + 1 }
+        : { kind: 'zone', id: zoneId, seq: prev.seq + 1 }
+    );
+  }, []);
+
+  const handleChangeAgentState = useCallback(
+    (agentId: string, nextState: AgentAnimState) => {
+      setAgentStates((prev) => ({ ...prev, [agentId]: nextState }));
+      const hero = HERO_AGENTS.find((a) => a.id === agentId);
+      if (hero) {
+        pushLog(hero.name, `Animasi diubah manual -> ${nextState}`, 'info');
+      }
+    },
+    [pushLog]
+  );
+
+  const handleTriggerWalkTest = useCallback(
+    (agentId: string) => {
+      const hero = HERO_AGENTS.find((a) => a.id === agentId);
+      if (!hero) return;
+      const seq = walkSeqRef.current++;
+
+      const waypoints: [number, number, number][] =
+        agentId === 'raka'
+          ? [
+              [-2.2, 0, 2.5],
+              [-1.4, 0, 0.1],
+              [1.8, 0, 0.1],
+              [2.6, 0, 2.5],
+            ]
+          : agentId === 'bima'
+            ? [
+                [2.2, 0, 2.2],
+                [1.8, 0, 0.1],
+                [2.5, 0, -2.0],
+              ]
+            : [
+                [0, 0, 0.1],
+                hero.standPosition,
+              ];
+
+      setActiveWalk({
+        agentId,
+        waypoints,
+        endFacingY: hero.standFacingY,
+        carryOrb: true,
+        seq,
+      });
+      pushLog(
+        hero.name,
+        'Berjalan membawa paket artefak melewati koridor tengah kantor.',
+        'build'
+      );
+    },
+    [pushLog]
+  );
+
+  const handleWalkComplete = useCallback(
+    (agentId: string) => {
+      if (agentId === 'raka') {
+        setAgentStates((prev) => ({
+          ...prev,
+          raka: 'IDLE',
+          bima: 'REVIEWING',
+        }));
+      } else if (agentId === 'bima') {
+        setAgentStates((prev) => ({
+          ...prev,
+          bima: 'IDLE',
+          arga: 'WAITING_APPROVAL',
+        }));
+      }
+    },
+    []
+  );
+
+  const startOodaDemoFlow = useCallback(
+    (customBrief?: string) => {
+      clearSimTimers();
+      const promptText = customBrief?.trim() || activePrompt;
+      setActivePrompt(promptText);
+      setActiveTab('office');
+      setSimRunning(true);
+      setPendingApproval(false);
+      setOodaStage('observe');
+
+      // Step 1: Aria observes & routes brief at Command Lobby
+      setSelectedAgentId('aria');
+      setAgentStates({
+        aria: 'THINKING',
+        raka: 'IDLE',
+        bima: 'IDLE',
+        arga: 'IDLE',
+      });
+      setCameraFocus((prev) => ({ kind: 'zone', id: 'lobby', seq: prev.seq + 1 }));
+      pushLog('Aria', `Observe: Menerima brief "${promptText}". Menugaskan Raka.`, 'info');
+
+      // Step 2: Raka types Supabase migration & Storage RLS at Build Lab
+      timersRef.current.push(
+        window.setTimeout(() => {
+          setOodaStage('orient');
+          setSelectedAgentId('raka');
+          setAgentStates({
+            aria: 'IDLE',
+            raka: 'WORKING',
+            bima: 'IDLE',
+            arga: 'IDLE',
+          });
+          setCameraFocus((prev) => ({
+            kind: 'zone',
+            id: 'build_lab',
+            seq: prev.seq + 1,
+          }));
+          pushLog(
+            'Raka',
+            'Orient/Build: Menulis Private Bucket RLS (INSERT+SELECT+UPDATE) & indeks Keyset.',
+            'build'
+          );
+        }, 2600)
+      );
+
+      // Step 3: Raka stands up & physically walks handoff orb across corridor to Bima (QA Vault)
+      timersRef.current.push(
+        window.setTimeout(() => {
+          setOodaStage('decide');
+          setCameraFocus((prev) => ({
+            kind: 'overview',
+            id: 'overview',
+            seq: prev.seq + 1,
+          }));
+          const seq = walkSeqRef.current++;
+          setActiveWalk({
+            agentId: 'raka',
+            waypoints: [
+              [-2.2, 0, 2.4],
+              [-1.1, 0, 0.1],
+              [1.8, 0, 0.1],
+              [2.6, 0, 2.5],
+            ],
+            endFacingY: Math.PI * 0.4,
+            carryOrb: true,
+            seq,
+          });
+          pushLog(
+            'Raka',
+            'Handoff Builder -> QA: Berjalan mengantar artefak SQL ke Bima (No Self-Review).',
+            'build'
+          );
+        }, 5800)
+      );
+
+      // Step 4: Bima inspects independently in QA Vault, then hands off to Arga in Glass Boardroom
+      timersRef.current.push(
+        window.setTimeout(() => {
+          setSelectedAgentId('bima');
+          setAgentStates((prev) => ({ ...prev, bima: 'REVIEWING', raka: 'WORKING' }));
+          setCameraFocus((prev) => ({
+            kind: 'zone',
+            id: 'qa_vault',
+            seq: prev.seq + 1,
+          }));
+          pushLog(
+            'Bima',
+            'QA Audit PASS: supabase_audit.py 0 temuan, RLS upsert lengkap, bebas SQLi/IDOR.',
+            'qa'
+          );
+        }, 10500)
+      );
+
+      // Step 5: Arga raises hand at Glass Boardroom requesting Founder Sign-off
+      timersRef.current.push(
+        window.setTimeout(() => {
+          setOodaStage('act');
+          setSelectedAgentId('arga');
+          setAgentStates((prev) => ({
+            ...prev,
+            bima: 'IDLE',
+            arga: 'WAITING_APPROVAL',
+          }));
+          setCameraFocus((prev) => ({
+            kind: 'zone',
+            id: 'boardroom',
+            seq: prev.seq + 1,
+          }));
+          setPendingApproval(true);
+          pushLog(
+            'Arga',
+            'Escalation Gate: Delivery Gate 4/4 lolos. Menunggu persetujuan Founder untuk rilis.',
+            'alert'
+          );
+        }, 13600)
+      );
+    },
+    [activePrompt, clearSimTimers, pushLog]
+  );
+
+  const handleApproveRelease = useCallback(() => {
+    clearSimTimers();
+    setPendingApproval(false);
+    setSimRunning(false);
+    setOodaStage('completed');
+    setAgentStates({
+      aria: 'CELEBRATING',
+      raka: 'CELEBRATING',
+      bima: 'CELEBRATING',
+      arga: 'CELEBRATING',
+    });
+    setCameraFocus((prev) => ({
+      kind: 'overview',
+      id: 'overview',
+      seq: prev.seq + 1,
+    }));
+    pushLog(
+      'Arga',
+      'Disetujui Founder! Artefak tersimpan di Private Bucket & siap deploy.',
+      'qa'
+    );
+  }, [clearSimTimers, pushLog]);
+
+  const handleRequestRework = useCallback(() => {
+    clearSimTimers();
+    setPendingApproval(false);
+    const nextCount = Math.min(3, reworkCount + 1);
+    setReworkCount(nextCount);
+    setSelectedAgentId('raka');
+    setAgentStates({
+      aria: 'IDLE',
+      raka: 'WORKING',
+      bima: 'IDLE',
+      arga: 'THINKING',
+    });
+    setCameraFocus((prev) => ({
+      kind: 'zone',
+      id: 'build_lab',
+      seq: prev.seq + 1,
+    }));
+    pushLog(
+      'Arga',
+      nextCount >= 3
+        ? 'Circuit Breaker 3/3 aktif! Loop dihentikan otomatis untuk klarifikasi Founder.'
+        : `Revisi diminta (${nextCount}/3). Raka kembali memperbaiki artefak di Build Lab.`,
+      'alert'
+    );
+    setSimRunning(false);
+  }, [clearSimTimers, pushLog, reworkCount]);
+
+  const handleResetDemo = useCallback(() => {
+    clearSimTimers();
+    setSimRunning(false);
+    setPendingApproval(false);
+    setReworkCount(0);
+    setOodaStage('observe');
+    setAgentStates(INITIAL_STATES);
+    setCameraFocus((prev) => ({
+      kind: 'overview',
+      id: 'overview',
+      seq: prev.seq + 1,
+    }));
+  }, [clearSimTimers]);
+
+  const handleUploadAvatarFile = useCallback(
+    (agentId: string, file: File) => {
+      const ext = file.name.toLowerCase().endsWith('.glb') ? 'glb' : 'vrm';
+      const blobUrl = URL.createObjectURL(file);
+      setCustomAvatarUrls((prev) => ({
+        ...prev,
+        [agentId]: { url: blobUrl, ext },
+      }));
+      setCustomAvatarLabels((prev) => ({ ...prev, [agentId]: file.name }));
+      if (ext === 'glb') {
+        setActiveSkinPack('glb_semireal');
+      }
+      const hero = HERO_AGENTS.find((a) => a.id === agentId);
+      pushLog(
+        hero?.name ?? agentId,
+        `Skin diperbarui live -> ${file.name} (${ext.toUpperCase()})`,
+        'info'
+      );
+    },
+    [pushLog]
+  );
+
+  const handleResetAvatar = useCallback(
+    (agentId: string) => {
+      const hero = HERO_AGENTS.find((a) => a.id === agentId);
+      if (!hero) return;
+      setCustomAvatarUrls((prev) => ({
+        ...prev,
+        [agentId]: { url: hero.defaultVrmUrl, ext: 'vrm' },
+      }));
+      setCustomAvatarLabels((prev) => {
+        const copy = { ...prev };
+        delete copy[agentId];
+        return copy;
+      });
+      pushLog(hero.name, 'Dikembalikan ke sampel default Style 1 VRM.', 'info');
+    },
+    [pushLog]
+  );
+
+  const handleUploadVrmaFile = useCallback(
+    (file: File) => {
+      const url = URL.createObjectURL(file);
+      setCustomVrmaUrl(url);
+      setCustomVrmaLabel(file.name);
+      pushLog('System', `Klip animasi VRM baru dimuat: ${file.name}`, 'info');
+    },
+    [pushLog]
+  );
+
+  const handleSubmitCommand = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!commandInput.trim()) return;
+    startOodaDemoFlow(commandInput.trim());
+    setCommandInput('');
+  };
+
+  return (
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0B0F14] text-[#ECF1F7]">
+      {/* Matte Top Navigation Bar */}
+      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#253041] bg-[#121720] px-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[#38BDF8]/40 bg-[#18202C] font-mono text-xs font-bold text-[#38BDF8]">
+            AO
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold tracking-tight text-[#ECF1F7]">
+                Agentic Office OS
+              </span>
+              <span className="hidden rounded border border-[#253041] bg-[#18202C] px-1.5 py-0.5 font-mono text-[10px] text-[#9AA8BC] sm:inline-block">
+                Fase 1 Visual Gate
+              </span>
+            </div>
+            <p className="hidden font-mono text-[10px] text-[#7A8A9F] md:block">
+              4 Hero VRM Agents Aktif | 24 Roles Blueprint | Supabase RLS Ready
+            </p>
+          </div>
+        </div>
+
+        {/* 3-Mode Primary View Switcher */}
+        <nav
+          aria-label="Workspace View Switcher"
+          className="flex items-center gap-1 rounded-md border border-[#253041] bg-[#0B0F14] p-1"
+        >
+          <button
+            type="button"
+            onClick={() => setActiveTab('office')}
+            className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+              activeTab === 'office'
+                ? 'bg-[#38BDF8] font-semibold text-[#0B0F14]'
+                : 'text-[#9AA8BC] hover:text-[#ECF1F7]'
+            }`}
+          >
+            <Boxes className="h-3.5 w-3.5" />
+            <span>Office 3D</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('mission')}
+            className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+              activeTab === 'mission'
+                ? 'bg-[#38BDF8] font-semibold text-[#0B0F14]'
+                : 'text-[#9AA8BC] hover:text-[#ECF1F7]'
+            }`}
+          >
+            <Compass className="h-3.5 w-3.5" />
+            <span>Mission Control</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('forge')}
+            className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+              activeTab === 'forge'
+                ? 'bg-[#38BDF8] font-semibold text-[#0B0F14]'
+                : 'text-[#9AA8BC] hover:text-[#ECF1F7]'
+            }`}
+          >
+            <Sliders className="h-3.5 w-3.5" />
+            <span>Asset & Skin Forge</span>
+          </button>
+        </nav>
+
+        {/* Right Controls: Simulation Trigger + Day/Night Lighting */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              setLightingPreset((p) =>
+                p === 'studio_day' ? 'night_ops' : 'studio_day'
+              )
+            }
+            title="Ganti pencahayaan ruang 3D"
+            className="flex items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-2.5 py-1.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#38BDF8] hover:text-[#ECF1F7]"
+          >
+            {lightingPreset === 'studio_day' ? (
+              <>
+                <Sun className="h-3.5 w-3.5 text-[#F59E0B]" />
+                <span className="hidden lg:inline">Day Studio</span>
+              </>
+            ) : (
+              <>
+                <Moon className="h-3.5 w-3.5 text-[#38BDF8]" />
+                <span className="hidden lg:inline">Night Ops</span>
+              </>
+            )}
+          </button>
+
+          {simRunning ? (
+            <button
+              type="button"
+              onClick={handleResetDemo}
+              className="flex items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-3 py-1.5 text-xs font-medium text-[#ECF1F7] hover:border-[#F43F5E]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Reset</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => startOodaDemoFlow()}
+              className="flex items-center gap-1.5 rounded-md bg-[#38BDF8] px-3 py-1.5 text-xs font-semibold text-[#0B0F14] transition-opacity hover:opacity-90"
+            >
+              <Play className="h-3.5 w-3.5" />
+              <span>Simulasi OODA</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Main Content Workspace */}
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {/* Persistent 3D Living Office Canvas + Floating Camera Dock & Approval Toast */}
+        <div
+          className={`relative flex min-w-0 flex-1 flex-col ${
+            activeTab === 'office' ? 'flex' : 'hidden'
+          }`}
+        >
+          <div className="relative min-h-0 flex-1">
+            <OfficeViewport3D
+              selectedAgentId={selectedAgentId}
+              onSelectAgent={handleSelectAgent}
+              agentStates={agentStates}
+              customAvatarUrls={customAvatarUrls}
+              customVrmaUrl={customVrmaUrl}
+              cameraFocus={cameraFocus}
+              lightingPreset={lightingPreset}
+              activeWalk={activeWalk}
+              onWalkComplete={handleWalkComplete}
+            />
+
+            {/* Floating Camera & Hero Dock (Glass Overlay #1 of 2 max per DESIGN.md R-10) */}
+            <div className="absolute bottom-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+              <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-lg border border-[#253041] bg-[#121720]/90 p-1.5 backdrop-blur-md">
+                <button
+                  type="button"
+                  onClick={() => handleFocusZone('overview')}
+                  className="rounded px-2.5 py-1 text-xs font-medium text-[#CBD5E1] transition-colors hover:bg-[#18202C] hover:text-[#ECF1F7]"
+                >
+                  Overview
+                </button>
+                {(Object.keys(ROOM_ZONES) as RoomZoneId[]).map((zId) => {
+                  const zone = ROOM_ZONES[zId];
+                  return (
+                    <button
+                      key={zId}
+                      type="button"
+                      onClick={() => handleFocusZone(zId)}
+                      className="flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium text-[#CBD5E1] transition-colors hover:bg-[#18202C] hover:text-[#ECF1F7]"
+                    >
+                      <span
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{ backgroundColor: zone.accentHex }}
+                      />
+                      <span>{zone.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Quick Hero Character Selector Chips */}
+              <div className="pointer-events-auto flex items-center gap-1 rounded-lg border border-[#253041] bg-[#121720]/90 p-1.5 backdrop-blur-md">
+                {HERO_AGENTS.map((hero) => {
+                  const active = hero.id === selectedAgentId;
+                  return (
+                    <button
+                      key={hero.id}
+                      type="button"
+                      onClick={() => handleFocusAgent(hero.id)}
+                      className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                        active
+                          ? 'bg-[#38BDF8]/20 text-[#38BDF8]'
+                          : 'text-[#9AA8BC] hover:text-[#ECF1F7]'
+                      }`}
+                    >
+                      {hero.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Floating Human-in-the-Loop Escalation Approval Card (Glass Overlay #2 + Single Focus Glow per DESIGN.md R-13) */}
+            {pendingApproval && (
+              <div
+                role="dialog"
+                aria-label="Persetujuan Founder - Escalation Gate"
+                className="absolute right-4 top-4 w-80 rounded-lg border border-[#F43F5E]/70 bg-[#121720]/95 p-4 shadow-[0_0_24px_rgba(244,63,94,0.22)] backdrop-blur-md"
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F43F5E]" />
+                  <div>
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-[#F43F5E]">
+                      Escalation Gate // Arga Menunggu
+                    </div>
+                    <h3 className="mt-0.5 text-sm font-semibold text-[#ECF1F7]">
+                      Konfirmasi Rilis Artefak
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-[#9AA8BC]">
+                      Raka (Build Lab) selesai &amp; Bima (QA Vault) lolos audit independen.
+                      Setujui migrasi &amp; simpan artefak ke Private Bucket?
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-3 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleApproveRelease}
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-[#10B981] px-3 py-1.5 text-xs font-semibold text-[#0B0F14] hover:opacity-90"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>Setujui &amp; Rilis</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRequestRework}
+                    className="rounded-md border border-[#253041] bg-[#18202C] px-3 py-1.5 text-xs font-medium text-[#ECF1F7] hover:border-[#F43F5E]"
+                  >
+                    Revisi ({reworkCount}/3)
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Bottom Quick Command Bar */}
+          <form
+            onSubmit={handleSubmitCommand}
+            className="flex shrink-0 items-center gap-2 border-t border-[#253041] bg-[#121720] px-4 py-2.5"
+          >
+            <ShieldCheck className="h-4 w-4 shrink-0 text-[#38BDF8]" />
+            <input
+              type="text"
+              value={commandInput}
+              onChange={(e) => setCommandInput(e.target.value)}
+              placeholder='Ketik perintah tugas untuk Aria -> Raka -> Bima -> Arga (contoh: "Buat upload invoice PDF private bucket")'
+              className="flex-1 bg-transparent text-xs text-[#ECF1F7] placeholder:text-[#7A8A9F] focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-3 py-1.5 text-xs font-medium text-[#ECF1F7] transition-colors hover:border-[#38BDF8] hover:text-[#38BDF8]"
+            >
+              <Send className="h-3.5 w-3.5" />
+              <span>Kirim ke Aria</span>
+            </button>
+          </form>
+        </div>
+
+        {/* Right Agent Inspector Sidebar (visible in Office 3D mode on lg+) */}
+        {activeTab === 'office' && (
+          <div className="hidden w-80 shrink-0 lg:block xl:w-96">
+            <AgentInspector
+              agent={selectedAgent}
+              currentState={agentStates[selectedAgent.id] ?? 'IDLE'}
+              onChangeState={handleChangeAgentState}
+              onFocusCamera={handleFocusAgent}
+              onTriggerWalkTest={handleTriggerWalkTest}
+              logs={logs}
+              customSkinLabel={customAvatarLabels[selectedAgent.id]}
+            />
+          </div>
+        )}
+
+        {/* Mission Control View */}
+        {activeTab === 'mission' && (
+          <div className="min-w-0 flex-1">
+            <MissionControlView
+              oodaStage={oodaStage}
+              reworkCount={reworkCount}
+              activePrompt={activePrompt}
+              onSelectHeroAgent={handleFocusAgent}
+            />
+          </div>
+        )}
+
+        {/* Asset & Skin Forge View */}
+        {activeTab === 'forge' && (
+          <div className="min-w-0 flex-1">
+            <AssetForgePanel
+              activeSkinPack={activeSkinPack}
+              onChangeSkinPack={setActiveSkinPack}
+              customAvatarLabels={customAvatarLabels}
+              onUploadAvatarFile={handleUploadAvatarFile}
+              onResetAvatar={handleResetAvatar}
+              onUploadVrmaFile={handleUploadVrmaFile}
+              customVrmaLabel={customVrmaLabel}
+              onJumpToOffice={() => setActiveTab('office')}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
