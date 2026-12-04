@@ -1,11 +1,15 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   AlertTriangle,
   Boxes,
   CheckCircle2,
   Compass,
+  KeyRound,
+  LogIn,
+  LogOut,
   Moon,
   Play,
   RotateCcw,
@@ -31,7 +35,25 @@ import {
 } from '@/components/AgentInspector';
 import { MissionControlView } from '@/components/MissionControlView';
 import { AssetForgePanel } from '@/components/AssetForgePanel';
+import {
+  ProviderKeySummary,
+  ProviderKeysModal,
+} from '@/components/ProviderKeysModal';
 import type { LightingPreset } from '@/lib/office-scene';
+
+interface AuthMeState {
+  loaded: boolean;
+  authenticated: boolean;
+  user: { id: string; email: string; displayName: string } | null;
+  workspace: {
+    id: string;
+    name: string;
+    slug: string;
+    memberRole: string;
+  } | null;
+  rosterStats: { totalRoles: number; activeOnFloor: number } | null;
+  providerKeys: ProviderKeySummary[];
+}
 
 type WorkspaceTab = 'office' | 'mission' | 'forge';
 
@@ -106,6 +128,48 @@ export default function AgenticOfficePage() {
   );
   const [commandInput, setCommandInput] = useState<string>('');
   const [logs, setLogs] = useState<ActivityLogEntry[]>(INITIAL_LOGS);
+  const [vaultModalOpen, setVaultModalOpen] = useState<boolean>(false);
+  const [authState, setAuthState] = useState<AuthMeState>({
+    loaded: false,
+    authenticated: false,
+    user: null,
+    workspace: null,
+    rosterStats: null,
+    providerKeys: [],
+  });
+
+  const refreshAuthState = useCallback(async () => {
+    try {
+      const res = await fetch('/api/auth/me', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        authenticated?: boolean;
+        user?: AuthMeState['user'];
+        workspace?: AuthMeState['workspace'];
+        rosterStats?: AuthMeState['rosterStats'];
+        providerKeys?: ProviderKeySummary[];
+      };
+      setAuthState({
+        loaded: true,
+        authenticated: Boolean(data.authenticated),
+        user: data.user ?? null,
+        workspace: data.workspace ?? null,
+        rosterStats: data.rosterStats ?? null,
+        providerKeys: data.providerKeys ?? [],
+      });
+    } catch {
+      setAuthState((prev) => ({ ...prev, loaded: true }));
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshAuthState();
+  }, [refreshAuthState]);
+
+  const handleLogout = useCallback(async () => {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    await refreshAuthState();
+  }, [refreshAuthState]);
 
   const timersRef = useRef<number[]>([]);
   const walkSeqRef = useRef(1);
@@ -496,11 +560,15 @@ export default function AgenticOfficePage() {
                 Agentic Office OS
               </span>
               <span className="hidden rounded border border-[#253041] bg-[#18202C] px-1.5 py-0.5 font-mono text-[10px] text-[#9AA8BC] sm:inline-block">
-                Fase 1 Visual Gate
+                {authState.authenticated && authState.workspace
+                  ? authState.workspace.name
+                  : 'Mode Demo Lokal'}
               </span>
             </div>
             <p className="hidden font-mono text-[10px] text-[#7A8A9F] md:block">
-              4 Hero VRM Agents Aktif | 24 Roles Blueprint | Supabase RLS Ready
+              {authState.authenticated && authState.rosterStats
+                ? `${authState.rosterStats.activeOnFloor} Aktif / ${authState.rosterStats.totalRoles} Roster Prisma SQLite | BYOK Vault`
+                : '4 Hero VRM Agents Aktif | 24 Roles Blueprint | Prisma Lokal -> Supabase Deploy'}
             </p>
           </div>
         </div>
@@ -550,8 +618,46 @@ export default function AgenticOfficePage() {
           </button>
         </nav>
 
-        {/* Right Controls: Simulation Trigger + Day/Night Lighting */}
+        {/* Right Controls: BYOK Vault + Account + Simulation Trigger + Day/Night Lighting */}
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setVaultModalOpen(true)}
+            title="Pengaturan Kunci Provider (BYOK AES-256-GCM)"
+            className="flex items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-2.5 py-1.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#38BDF8] hover:text-[#ECF1F7]"
+          >
+            <KeyRound className="h-3.5 w-3.5 text-[#38BDF8]" />
+            <span className="hidden xl:inline">BYOK</span>
+            {authState.providerKeys.some((k) => k.provider === 'gemini') && (
+              <span
+                className="h-1.5 w-1.5 rounded-full bg-[#10B981]"
+                aria-label="Gemini key tersimpan"
+              />
+            )}
+          </button>
+
+          {authState.authenticated && authState.user ? (
+            <button
+              type="button"
+              onClick={handleLogout}
+              title={`Keluar dari ${authState.user.email}`}
+              className="flex items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-2.5 py-1.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#F43F5E] hover:text-[#ECF1F7]"
+            >
+              <span className="hidden max-w-[96px] truncate xl:inline">
+                {authState.user.displayName}
+              </span>
+              <LogOut className="h-3.5 w-3.5 text-[#9AA8BC]" />
+            </button>
+          ) : (
+            <Link
+              href="/login"
+              className="flex items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-2.5 py-1.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#38BDF8] hover:text-[#ECF1F7]"
+            >
+              <LogIn className="h-3.5 w-3.5 text-[#38BDF8]" />
+              <span className="hidden lg:inline">Masuk</span>
+            </Link>
+          )}
+
           <button
             type="button"
             onClick={() =>
@@ -779,6 +885,15 @@ export default function AgenticOfficePage() {
           </div>
         )}
       </div>
+      {/* Provider Keys BYOK Vault Modal */}
+      <ProviderKeysModal
+        open={vaultModalOpen}
+        onClose={() => setVaultModalOpen(false)}
+        authenticated={authState.authenticated}
+        workspaceName={authState.workspace?.name ?? null}
+        providerKeys={authState.providerKeys}
+        onRefreshAuth={refreshAuthState}
+      />
     </div>
   );
 }

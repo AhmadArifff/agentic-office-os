@@ -1,11 +1,12 @@
 {
   "project_name": "agentic-office-os",
   "primary_goal": "Agentic Office OS SaaS: Living 3D Virtual Office (Swappable VRM/GLB Humanoid Agents), Mission Control OODA, Asset Forge, and Supabase Multi-Tenant Platform",
-  "current_stage": "PHASE_2_READY",
+  "current_stage": "PHASE_2_IN_PROGRESS",
   "qa_policy": "tier0-auto_tier12-ondemand",
   "tracker_file": "DEVELOPMENT_TRACKER.md",
   "design_file": "DESIGN.md",
   "visual_anchor": "scratch/ui-references/simulation-command-dashboard-goal.jpg",
+  "local_db_strategy": "prisma_sqlite_wal_local_to_supabase_deploy",
   "adopted_skills": [
     "frontend",
     "backend",
@@ -34,11 +35,12 @@
   ],
   "skill_activation_log": [
     "2026-12-04: antislop (Mode 1 DURING), antislop-ui, antislop-human (contrast-check.py 5/5 PASS), threejs-animation, database-architect (sql_audit.py HIGH=0), supabase (supabase_audit.py 0 findings)",
-    "2026-12-04: goal-tracker, rules/32-visual-first-engineering (Visual Anchor simulation-command-dashboard-goal.jpg locked via Opsi A), antislop-human (contrast-check.py 12/12 PASS for 5-zone Cyber Command palette on #121720 & #18202C)"
+    "2026-12-04: goal-tracker, rules/32-visual-first-engineering (Visual Anchor simulation-command-dashboard-goal.jpg locked via Opsi A), antislop-human (contrast-check.py 12/12 PASS for 5-zone Cyber Command palette on #121720 & #18202C)",
+    "2026-12-05: backend, database-architect, supabase, defensive-security-review (Dual-Stage Local Prisma SQLite WAL -> Deploy Supabase approved by user; P2-01 & P2-02 active)"
   ],
   "active_subtask": {
-    "id": "T-04",
-    "task": "Fase 2 (P2-01..P2-03): Koneksi Supabase live (Auth getClaims + Workspace seed), BYOK AES-256-GCM Vault, & Mesin OODA nyata via Gemini API",
+    "id": "T-04B",
+    "task": "Fase 2A (P2-03): Mesin OODA Nyata Berbasis Gemini API (BYOK Vault decrypt server-side, Observe -> Build -> Independent Review -> Escalation Approval Gate, simpan artefak ke storage/private-workspace-artifacts/)",
     "owner_role": "backend-engineer",
     "status": "pending",
     "rework_iteration_count": 0
@@ -67,28 +69,35 @@
     },
     {
       "id": "T-04",
-      "task": "Fase 2 (P2-01..P2-03): Koneksi Supabase live (Auth getClaims + Workspace seed), BYOK AES-256-GCM Vault, & Mesin OODA nyata via Gemini API",
+      "task": "Fase 2A (P2-01..P2-02): Prisma 6.19.3 SQLite WAL lokal + Local Session Auth (scrypt + HttpOnly) + Workspace/24-Roster Auto-Seed + BYOK AES-256-GCM Vault + SQLite DB guardrail triggers + migrasi 0002 Supabase deploy parity",
+      "owner_role": "backend-engineer",
+      "status": "done",
+      "rework_iteration_count": 0
+    },
+    {
+      "id": "T-04B",
+      "task": "Fase 2A (P2-03): Mesin OODA nyata via Gemini BYOK (Observe -> Build -> Independent Review -> Escalation Gate + Local Private Storage)",
       "owner_role": "backend-engineer",
       "status": "pending",
       "rework_iteration_count": 0
     },
     {
       "id": "T-05",
-      "task": "Fase 2B (P2-04..P2-06): Supabase Realtime Broadcast + Ekspansi 24-Role Roster (Active Pool 6-8 VRM) + Simulation Command Dashboard HUD live (Left Agent Status, Bottom Log & Trend, Right Network Graph, Telemetry Charts & Task Pipeline; toggle ke Studio Mode) + Playwright E2E",
+      "task": "Fase 2B (P2-04..P2-06): Live Event Stream/SSE lokal (siap upgrade Supabase Realtime saat deploy) + Ekspansi 24-Role Roster (Active Pool 6-8 VRM) + Simulation Command Dashboard HUD live (Left Agent Status, Bottom Log & Trend, Right Network Graph, Telemetry Charts & Task Pipeline; toggle ke Studio Mode) + Playwright E2E",
       "owner_role": "frontend-engineer",
       "status": "pending",
       "rework_iteration_count": 0
     },
     {
       "id": "T-06",
-      "task": "Fase 3 (P3-00..P3-04): 5-Zone Isometric Cyber-Command 3D Office Upgrade (Strategy Command Podium, Live 3D Kanban Wall, Fiber-Optic Handoff Streams, QA PASSED/FAILED badges, Courier Drones, Seated LOD 60fps) + 3D Room Builder + Modular Avatar Customizer + Asset Forge + pgmq Orphan Cleanup",
+      "task": "Fase 3 (P3-00..P3-04): 5-Zone Isometric Cyber-Command 3D Office Upgrade (Strategy Command Podium, Live 3D Kanban Wall, Fiber-Optic Handoff Streams, QA PASSED/FAILED badges, Courier Drones, Seated LOD 60fps) + 3D Room Builder + Modular Avatar Customizer + Asset Forge + Orphan Cleanup",
       "owner_role": "frontend-engineer",
       "status": "pending",
       "rework_iteration_count": 0
     },
     {
       "id": "T-07",
-      "task": "Fase 4 (P4-01..P4-04): Isolated Sandbox Workers (Docker/E2B), Token Metering/Billing SaaS, Commercial Avatar/License Sign-Off, & Final Delivery Gate",
+      "task": "Fase 4 (P4-00..P4-04): Supabase Production Cutover (PostgreSQL Pooler 6543 + Auth getClaims + Storage RLS + Realtime), Isolated Sandbox Workers (Docker/E2B), Token Metering/Billing SaaS, Commercial Avatar/License Sign-Off, & Final Delivery Gate",
       "owner_role": "security-engineer",
       "status": "pending",
       "rework_iteration_count": 0
@@ -122,7 +131,7 @@
     {
       "id": "C-SUPABASE",
       "category": "database_storage",
-      "constraint": "Supabase Aktif: Server Auth wajib getClaims()/getUser() (larang getSession() & user_metadata authz), isolasi bucket public-avatar-packs/public-office-props vs private-workspace-artifacts (RLS SELECT+INSERT+UPDATE+DELETE), pin versi @supabase/*, dan hapus objek Storage hanya via Storage API",
+      "constraint": "Strategi Dual-Stage disetujui user (2026-12-05): Local Dev memakai Prisma ORM + SQLite WAL (file dev.db) + Local Session Auth (scrypt + HttpOnly cookie) + Local Private Storage dengan 100% paritas skema; Deploy Produksi (Fase 4 / P4-00) cutover ke Supabase Live dengan wajib getClaims()/getUser() (larang getSession() & user_metadata authz), isolasi bucket public vs private (RLS SELECT+INSERT+UPDATE+DELETE), pin versi @supabase/*, dan hapus objek Storage hanya via Storage API",
       "locked": true
     },
     {
@@ -133,14 +142,14 @@
     }
   ],
   "open_questions": [
-    "Saat mulai Fase 2, konfirmasi apakah user sudah membuat project Supabase cloud/lokal dan sudah menyiapkan Gemini API key untuk tes BYOK."
+    "Setelah P2-01 & P2-02 (Prisma SQLite WAL + Auth + BYOK Vault) terverifikasi, lanjut ke P2-03 (Mesin OODA nyata dengan Gemini BYOK)."
   ],
   "last_reviewer_verdict": {
     "role": "qa-engineer",
     "result": "approved",
-    "note": "Fase 1 Visual Gate lulus: tsc --noEmit PASS, next build PASS, supabase_audit.py 0 findings, sql_audit.py HIGH=0, WCAG AA contrast 5/5 PASS, Playwright QA 0 console errors & 0 warnings, dan Style 1 disetujui user."
+    "note": "P2-01 & P2-02 (Prisma 6.19.3 SQLite WAL + Local Session Auth + 24-Roster Seed + BYOK AES-256-GCM Vault) lulus verifikasi: tsc --noEmit PASS, next build PASS, sql_audit.py HIGH=0, supabase_audit.py 0 findings (supabase/ & src/), WAL+AES-GCM+AAD+DB Triggers self-test PASS, 0 em dash."
   },
   "git_autopush_enabled": false,
-  "database": "supabase",
+  "database": "prisma_sqlite_local_to_supabase_deploy",
   "architecture_standard": "clean"
 }

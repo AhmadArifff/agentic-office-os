@@ -7,7 +7,7 @@
 ## 1. Identitas Proyek & Single Source of Truth
 
 - **Nama Proyek**: `agentic-office-os`
-- **Domain & Tech Stack**: `Next.js App Router (React 19), TypeScript, Tailwind CSS v4, Three.js + @pixiv/three-vrm | Supabase (PostgreSQL, Storage Buckets, Auth getClaims, RLS)`
+- **Domain & Tech Stack**: `Next.js App Router (React 19), TypeScript, Tailwind CSS v4, Three.js + @pixiv/three-vrm | Local Dev: Prisma ORM (SQLite WAL) + Local Session Auth | Deploy Target: Supabase (PostgreSQL, Storage Buckets, Auth getClaims, RLS)`
 - **Development Tracker (WAJIB BACA PERTAMA)**: Lihat [DEVELOPMENT_TRACKER.md](../DEVELOPMENT_TRACKER.md) untuk checklist fase 0-4, status terakhir, & starter prompt.
 - **Design System & Asset Licenses**: Lihat [DESIGN.md](../DESIGN.md) (`antislop` Mode DURING) dan [SOURCES.md](../SOURCES.md), serta blueprint lengkap di [knowledge/saas-agentic-office-blueprint.md](./knowledge/saas-agentic-office-blueprint.md).
 - **Session State Aktif**: Terkunci di [session-state.json](./session-state.json). Semua agen wajib membaca dan memperbarui status sub-tugas di file ini guna mencegah *context drift*.

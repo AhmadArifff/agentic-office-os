@@ -1,0 +1,232 @@
+// Agentic Office OS - Local-First Prisma Schema (SQLite WAL)
+// Designed for 100% domain & column parity with supabase/migrations/0001 & 0002 for Phase 4 Deploy Cutover.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// 1. LOCAL AUTHENTICATION & REVOCABLE SESSIONS (Swappable to Supabase Auth at Deploy)
+// ============================================================================
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  displayName  String   @map("display_name")
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  sessions         AuthSession[]
+  ownedWorkspaces  Workspace[]       @relation("WorkspaceOwner")
+  memberships      WorkspaceMember[]
+  createdRuns      OodaRun[]
+  providerKeyAudit UserProviderKey[] @relation("ProviderKeyCreator")
+
+  @@map("users")
+}
+
+model AuthSession {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt], map: "idx_auth_sessions_user_expires")
+  @@map("auth_sessions")
+}
+
+// ============================================================================
+// 2. MULTI-TENANT WORKSPACES, OFFICE LAYOUTS & 24-ROLE AGENT ROSTER
+// ============================================================================
+
+model Workspace {
+  id             String   @id @default(uuid())
+  name           String
+  slug           String   @unique
+  ownerId        String   @map("owner_id")
+  activeSkinPack String   @default("vrm_stylized") @map("active_skin_pack")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  owner         User                @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  members       WorkspaceMember[]
+  officeLayout  OfficeLayout?
+  rosterConfigs AgentRosterConfig[]
+  providerKeys  UserProviderKey[]
+  oodaRuns      OodaRun[]
+  oodaTasks     OodaTask[]
+  handoffs      HandoffEvent[]
+  artifacts     WorkspaceArtifact[]
+
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  workspaceId String   @map("workspace_id")
+  userId      String   @map("user_id")
+  memberRole  String   @default("member") @map("member_role")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, userId])
+  @@index([userId, workspaceId], map: "idx_workspace_members_user_workspace")
+  @@map("workspace_members")
+}
+
+model OfficeLayout {
+  id             String   @id @default(uuid())
+  workspaceId    String   @unique @map("workspace_id")
+  lightingPreset String   @default("studio_day") @map("lighting_preset")
+  propsJson      String   @default("[]") @map("props_json")
+  version        Int      @default(1)
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("office_layouts")
+}
+
+model AgentRosterConfig {
+  id                 String   @id @default(uuid())
+  workspaceId        String   @map("workspace_id")
+  roleId             String   @map("role_id")
+  tier               String
+  displayName        String   @map("display_name")
+  skinPack           String   @default("vrm_stylized") @map("skin_pack")
+  avatarBucketId     String   @default("public-avatar-packs") @map("avatar_bucket_id")
+  avatarStoragePath  String   @map("avatar_storage_path")
+  equippedSkillsJson String   @default("[]") @map("equipped_skills_json")
+  isActiveOnFloor    Boolean  @default(false) @map("is_active_on_floor")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, roleId])
+  @@index([workspaceId, isActiveOnFloor], map: "idx_agent_roster_workspace_active")
+  @@map("agent_roster_configs")
+}
+
+// ============================================================================
+// 3. BYOK ENCRYPTED PROVIDER VAULT (AES-256-GCM + AAD)
+// ============================================================================
+
+model UserProviderKey {
+  id             String    @id @default(uuid())
+  workspaceId    String    @map("workspace_id")
+  provider       String
+  ciphertextB64  String    @map("ciphertext_b64")
+  ivB64          String    @map("iv_b64")
+  authTagB64     String    @map("auth_tag_b64")
+  keyHint        String    @map("key_hint")
+  keyVersion     Int       @default(1) @map("key_version")
+  lastTestStatus String    @default("untested") @map("last_test_status")
+  lastTestedAt   DateTime? @map("last_tested_at")
+  createdById    String    @map("created_by_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy User      @relation("ProviderKeyCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([workspaceId, provider])
+  @@index([workspaceId], map: "idx_user_provider_keys_workspace")
+  @@map("user_provider_keys")
+}
+
+// ============================================================================
+// 4. OODA RUNS, TASKS (NO SELF-REVIEW & CIRCUIT BREAKER <= 3) & HANDOFFS
+// ============================================================================
+
+model OodaRun {
+  id                  String    @id @default(uuid())
+  workspaceId         String    @map("workspace_id")
+  createdById         String    @map("created_by_id")
+  goalPrompt          String    @map("goal_prompt")
+  oodaStage           String    @default("observe") @map("ooda_stage")
+  estimatedCostMicros BigInt    @default(0) @map("estimated_cost_micros")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  completedAt         DateTime? @map("completed_at")
+
+  workspace Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy User                @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  tasks     OodaTask[]
+  handoffs  HandoffEvent[]
+  artifacts WorkspaceArtifact[]
+
+  @@index([workspaceId, createdAt(sort: Desc), id(sort: Desc)], map: "idx_ooda_runs_workspace_created")
+  @@map("ooda_runs")
+}
+
+model OodaTask {
+  id                   String   @id @default(uuid())
+  runId                String   @map("run_id")
+  workspaceId          String   @map("workspace_id")
+  title                String
+  builderRole          String   @map("builder_role")
+  reviewerRole         String   @map("reviewer_role")
+  status               String   @default("pending")
+  reworkIterationCount Int      @default(0) @map("rework_iteration_count")
+  draftOutput          String?  @map("draft_output")
+  reviewNotes          String?  @map("review_notes")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  run       OodaRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([runId, status], map: "idx_ooda_tasks_run_status")
+  @@map("ooda_tasks")
+}
+
+model HandoffEvent {
+  id          String   @id @default(uuid())
+  runId       String   @map("run_id")
+  workspaceId String   @map("workspace_id")
+  fromRole    String   @map("from_role")
+  toRole      String   @map("to_role")
+  summary     String
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  run       OodaRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([runId, createdAt(sort: Desc), id(sort: Desc)], map: "idx_handoff_events_run_keyset")
+  @@map("handoff_events")
+}
+
+// ============================================================================
+// 5. WORKSPACE ARTIFACTS (CANONICAL STORAGE PATHS ONLY)
+// ============================================================================
+
+model WorkspaceArtifact {
+  id               String    @id @default(uuid())
+  workspaceId      String    @map("workspace_id")
+  runId            String?   @map("run_id")
+  createdByRole    String    @map("created_by_role")
+  bucketId         String    @map("bucket_id")
+  storagePath      String    @unique @map("storage_path")
+  originalFilename String    @map("original_filename")
+  mimeType         String    @map("mime_type")
+  sizeBytes        BigInt    @map("size_bytes")
+  sha256           String?
+  deletedAt        DateTime? @map("deleted_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  run       OodaRun?  @relation(fields: [runId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt(sort: Desc)], map: "idx_workspace_artifacts_active")
+  @@map("workspace_artifacts")
+}

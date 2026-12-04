@@ -1,8 +1,9 @@
 # Development Tracker: Agentic Office OS (SaaS)
 
 > **Single Source of Truth Progres Pembangunan**: Dokumen ini tersinkronisasi dengan [`.agents/session-state.json`](./.agents/session-state.json), [`DESIGN.md`](./DESIGN.md), [`SOURCES.md`](./SOURCES.md), dan [`.agents/knowledge/saas-agentic-office-blueprint.md`](./.agents/knowledge/saas-agentic-office-blueprint.md).
-> **Terakhir Diperbarui**: `2026-12-04`
-> **Posisi Saat Ini**: **Fase 1 (Visual Gate 4 Hero VRM Agents) SELESAI & DISETUJUI USER** -> Siap lanjut ke **Fase 2 (Live Supabase Auth/DB + Gemini BYOK OODA Engine + 24 Roster)** di sesi chat proyek ini.
+> **Terakhir Diperbarui**: `2026-12-05`
+> **Posisi Saat Ini**: **Fase 2 (`P2-01` & `P2-02`) SELESAI & TERVERIFIKASI** (`Prisma 6.19.3` SQLite WAL `dev.db`, Auth `scrypt` + cookie `HttpOnly`, Auto-Seed 24 Agen, BYOK AES-256-GCM Vault) -> Siap lanjut ke **`P2-03` (Mesin OODA Nyata Berbasis Gemini API BYOK)**.
+> **GitHub Origin**: `https://github.com/AhmadArifff/agentic-office-os.git` (`main`).
 
 ---
 
@@ -10,11 +11,11 @@
 
 | Fase | Nama & Fokus Utama | Status | Progres | Gate Verifikasi |
 | :---: | :--- | :---: | :---: | :--- |
-| **Fase 0** | **Spoke Scaffolding, Design System & Skema Supabase Dasar** | **DONE (Schema Local)** | 80% *(tinggal konek project Supabase live)* | `supabase_audit.py` 0 temuan, `sql_audit.py` HIGH=0, `contrast-check.py` 5/5 PASS |
+| **Fase 0** | **Spoke Scaffolding, Design System & Skema DB Dasar** | **DONE (Schema Local)** | 100% *(migrasi Supabase siap untuk tahap deploy)* | `supabase_audit.py` 0 temuan, `sql_audit.py` HIGH=0, `contrast-check.py` 12/12 PASS |
 | **Fase 1** | **Living 3D Office Prototype & Visual Gate (4 Hero VRM Agents)** | **DONE & APPROVED** | 100% | `tsc --noEmit` PASS, `next build` PASS, Playwright QA 0 error / 0 warning, User Approved Style 1 |
-| **Fase 2** | **Live Supabase Auth/Realtime + Gemini BYOK OODA Engine + 24 Roster + Simulation HUD** | **NEXT UP** | 0% | Login `getClaims()` bekerja, 1 prompt nyata tersimpan di DB & Private Bucket, 24 agen aktif/lazy-load, HUD `Simulation Command` live |
+| **Fase 2** | **Prisma Local Auth/DB + BYOK AES-256-GCM + Gemini OODA Engine + 24 Roster + Simulation HUD** | **IN PROGRESS** | 40% *(P2-01 & P2-02 DONE)* | Prisma SQLite WAL jalan lokal, Auth + Auto-Seed 24 Roster + BYOK Vault aktif (`tsc`/`next build`/audit PASS), lanjut P2-03 Gemini OODA |
 | **Fase 3** | **5-Zone Isometric 3D Office Upgrade + Asset & Office Simulator Forge** | **PLANNED** | 0% | Panggung 3D 5-zona + Dinding Kanban 3D + aliran data cahaya 60fps, drag-drop properti kantor tersimpan di `office_layouts`, ekspor aset nyata |
-| **Fase 4** | **Isolated Sandbox Workers, Metering/Billing SaaS & Production Hardening** | **PLANNED** | 0% | Job sandbox terisolasi, kuota/billing aktif, Playwright E2E penuh + 4-Block Delivery Gate |
+| **Fase 4** | **Supabase Production Cutover, Isolated Sandbox Workers, Metering/Billing & Hardening** | **PLANNED** | 0% | Cutover Prisma/Auth/Storage ke Supabase live (`getClaims()` + RLS), job sandbox terisolasi, kuota/billing aktif, Playwright E2E penuh |
 
 ---
 
@@ -27,12 +28,13 @@
 2. **Filter Kualitas UI & Visual Anchor (`C-ANTISLOP-DURING` & `C-VISUAL-ANCHOR`)**:
    - Mode **`antislop` DURING** aktif sepanjang pengerjaan. Patuhi [`DESIGN.md`](./DESIGN.md): matte 2D HUD (`#0B0F14`/`#121720`/`#18202C`), 1 aksen fokus HUD `#38BDF8`, maks 2 overlay glassmorphism di atas 3D canvas, maks 1 elemen glow pada HUD (kartu Escalation Gate), kontras WCAG AA >= 4.5:1 (terverifikasi 12/12 PASS), dan **0 em dash**.
    - **Visual Anchor Disetujui (Opsi A)**: `scratch/ui-references/simulation-command-dashboard-goal.jpg`. Memisahkan **3D Canvas Atmosphere** (preset `Cyber Command` 5 zona berwarna, Kanban 3D, aliran data bercahaya) dari **2D HUD Chrome** (tetap matte, tajam, 100% metrik nyata OODA/Supabase tanpa angka dummy) dengan dukungan toggle `Simulation Command` <-> `Studio Mode`.
-3. **Keamanan Supabase & Database (`C-SUPABASE` & `C-NO-SELF-REVIEW`)**:
-   - Server auth wajib memakai `supabase.auth.getClaims()` (Asymmetric JWT) untuk guard route dan `supabase.auth.getUser()` untuk mutasi kritis (dilarang `getSession()` di server maupun otorisasi via `user_metadata`).
-   - API key BYOK milik user wajib dienkripsi **AES-256-GCM** di server dan tidak pernah terekspos ke client.
-   - Pertahankan constraint DB `builder_role <> reviewer_role` (No Self-Review) & `rework_iteration_count <= 3` (Circuit Breaker).
-   - File dokumen/output privat wajib di Private Bucket (`private-workspace-artifacts`) + `createSignedUrl` berumur pendek (60-300 detik) + cleanup orphan via Storage API (dilarang `DELETE FROM storage.objects` via SQL).
-   - Pin versi eksak paket `@supabase/*` di `package.json`.
+3. **Strategi Dual-Stage Database & Keamanan (`C-SUPABASE` & `C-NO-SELF-REVIEW`)**:
+   - **Tahap Local Dev (Fase 2 & Fase 3)**: Menggunakan **Prisma ORM + SQLite WAL (`prisma/dev.db`)** + **Local Session Auth** (`scrypt` + `HttpOnly` signed/hashed session token) + **Local Private Storage** (`storage/private-workspace-artifacts/`) dengan **100% paritas skema tabel** terhadap Supabase.
+   - **Tahap Production Deploy (Fase 4 / `P4-00`)**: Cutover ke **Supabase Live** (migrasi `supabase/migrations/0001` & `0002` tetap dirawat dan diaudit). Server auth wajib memakai `supabase.auth.getClaims()` (Asymmetric JWT) untuk guard route dan `supabase.auth.getUser()` untuk mutasi kritis (dilarang `getSession()` di server maupun otorisasi via `user_metadata`).
+   - API key BYOK milik user wajib dienkripsi **AES-256-GCM** di server (dengan AAD per workspace+provider) dan tidak pernah terekspos ke client.
+   - Pertahankan aturan keras `builder_role <> reviewer_role` (No Self-Review) & `rework_iteration_count <= 3` (Circuit Breaker).
+   - File dokumen/output privat di produksi wajib di Private Bucket (`private-workspace-artifacts`) + `createSignedUrl` berumur pendek (60-300 detik) + cleanup orphan via Storage API (dilarang `DELETE FROM storage.objects` via SQL).
+   - Pin versi eksak paket `@supabase/*` dan `prisma` / `@prisma/client` di `package.json`.
 4. **Kepatuhan Lisensi Komersial (`C-LICENSE`)**:
    - Sebelum peluncuran komersial, ganti 4 model sampel evaluasi di `public/avatars/` (lihat [`SOURCES.md`](./SOURCES.md)) dengan ekspor karakter buatan sendiri dari **VRoid Studio** atau **Blender MPFB2 (CC0)**.
    - Lihat `.agents/knowledge/upstream-repos-registry.md` untuk batas lisensi skill pihak ketiga (ComfyUI GPL-3.0, Remotion 4+ team license, MoCha research license).
@@ -55,21 +57,22 @@
 
 ---
 
-### Fase 2: Live Supabase Auth/DB + Gemini BYOK OODA Engine + 24 Roster (LANJUTKAN DI SESI BARU)
-- [ ] **P2-01 (Koneksi Supabase Live)**:
-  - Hubungkan proyek Supabase asli di `.env.local`, jalankan migrasi `0001_initial_agentic_office.sql`, dan uji `supabase db advisors`.
-  - Buat middleware refresh sesi `@supabase/ssr` + halaman Login / Signup + pembuatan Workspace default otomatis (beserta seed `office_layouts` & 24 baris `agent_roster_configs`).
-- [ ] **P2-02 (BYOK Vault Terenkripsi AES-256-GCM)**:
-  - Tambah migrasi `0002_user_provider_keys.sql` (private table / non-exposed API, enkripsi AES-256-GCM di server menggunakan `BYOK_ENCRYPTION_KEY_HEX`).
-  - Buat halaman pengaturan **Provider Keys (Gemini Pro API Key / OpenAI / Anthropic)** dengan tes koneksi & masking aman (tidak pernah kirim plaintext key kembali ke browser).
+### Fase 2: Prisma Local Auth/DB + BYOK AES-256-GCM + Gemini OODA Engine + 24 Roster + Simulation HUD
+- [x] **P2-01 (Prisma SQLite WAL Lokal + Local Session Auth + Workspace Seed 24 Roster)**:
+  - Pasang `prisma@6.19.3` & `@prisma/client@6.19.3` (versi eksak), buat `prisma/schema.prisma` + 2 migrasi SQLite (termasuk trigger DB `No Self-Review` & `Circuit Breaker <= 3`) dengan SQLite WAL mode.
+  - Buat adapter Auth lokal (`scrypt` + token sesi SHA-256 + cookie `HttpOnly`), halaman `/login` (Masuk/Daftar), API `/api/auth/{register,login,logout,me}`, dan auto-bootstrap idempoten Workspace default + `OfficeLayout` + 24 `AgentRosterConfig`.
+  - Sinkronkan juga `supabase/migrations/0002_byok_vault_and_bootstrap.sql` (paritas deploy), lulus `sql_audit.py` (`HIGH=0`) & `supabase_audit.py` (`0 findings` di `supabase/` & `src/`).
+- [x] **P2-02 (BYOK Vault Terenkripsi AES-256-GCM)**:
+  - Implementasi enkripsi server-side AES-256-GCM + AAD (`workspaceId:provider`) untuk `UserProviderKey` (Gemini / OpenAI / Anthropic).
+  - Buat modal pengaturan **Provider Keys (BYOK Vault)** (`src/components/ProviderKeysModal.tsx`) + API `GET/POST/DELETE /api/settings/provider-keys` & `POST /api/settings/provider-keys/test` (uji koneksi live ke Gemini via header `x-goog-api-key`, OpenAI, Anthropic) dengan masking aman (tidak pernah kirim plaintext key kembali ke browser).
 - [ ] **P2-03 (Mesin OODA Nyata Berbasis Gemini API)**:
-  - Bangun Route Handler / Server Action orkestrator OODA (`POST /api/ooda/runs`, `POST /api/ooda/runs/[id]/approve`, `POST /api/ooda/runs/[id]/rework`):
+  - Bangun Route Handler orkestrator OODA (`POST /api/ooda/runs`, `POST /api/ooda/runs/[id]/approve`, `POST /api/ooda/runs/[id]/rework`):
     - **Observe (Aria)**: klasifikasi intent & ekstrak constraint terstruktur (JSON schema).
-    - **Orient & Build (Raka / Builder relevan)**: hasilkan draf artefak nyata (kode SQL/TS, spesifikasi, atau copy) + simpan ke `ooda_tasks` & `private-workspace-artifacts`.
+    - **Orient & Build (Raka / Builder relevan)**: hasilkan draf artefak nyata (kode SQL/TS, spesifikasi, atau copy) + simpan ke `ooda_tasks` & `storage/private-workspace-artifacts/`.
     - **Independent Review (Bima / Tania)**: panggil model reviewer terpisah (menegakkan `builder_role <> reviewer_role`).
     - **Governance & Escalation (Arga)**: jalankan checklist Delivery Gate, tahan rilis di status `awaiting_approval` sampai Founder menekan tombol **Setujui & Rilis** atau **Revisi** (dengan Circuit Breaker keras pada `rework_iteration_count = 3`).
-- [ ] **P2-04 (Supabase Realtime Broadcast + Live Persistence)**:
-  - Hubungkan pergerakan karakter, status animasi, `handoff_events`, dan log stream ke **Supabase Realtime** (channel terproteksi per `workspace_id`) sehingga perubahan tersinkronisasi real-time antar tab/anggota tim.
+- [ ] **P2-04 (Live Event Stream Lokal / SSE + Persistence)**:
+  - Hubungkan pergerakan karakter, status animasi, `handoff_events`, dan log stream secara real-time via Server-Sent Events (SSE) terproteksi per `workspace_id` (siap swap ke Supabase Realtime Broadcast di `P4-00`).
 - [ ] **P2-05 (Ekspansi Roster 24 Peran + Active Roster Lazy Loading)**:
   - Sediakan UI aktivasi roster (pilih 6-8 karakter aktif bersamaan dengan rig VRM penuh di lantai 3D agar tetap 60fps; sisanya standby di direktori Mission Control / seated LOD dan di-load on-demand saat dipanggil tugas).
   - Siapkan panduan / skrip ekspor custom avatar **VRoid Studio** (untuk mengganti 4 sampel evaluasi + menambah variasi karakter divisi).
@@ -104,7 +107,10 @@
 
 ---
 
-### Fase 4: Isolated Sandbox Workers, Monetisasi SaaS & Production Launch
+### Fase 4: Supabase Production Cutover, Isolated Sandbox Workers, Monetisasi SaaS & Production Launch
+- [ ] **P4-00 (Supabase Live Production Cutover - Dari Prisma SQLite Lokal ke Supabase Cloud)**:
+  - Hubungkan proyek Supabase live (`DATABASE_URL` Supavisor Pooler port `6543` + `DIRECT_URL` port `5432`), jalankan `supabase/migrations/0001_initial_agentic_office.sql` & `0002_byok_vault_and_bootstrap.sql`, dan uji `supabase db advisors`.
+  - Aktifkan adapter Supabase Auth (`src/proxy.ts` dengan `getClaims()` / `getUser()`), Supabase Realtime Broadcast per `workspace_id`, dan migrasi Storage Adapter dari lokal ke `private-workspace-artifacts` + `createSignedUrl(path, 120)`.
 - [ ] **P4-01 (Isolated Execution Sandbox)**:
   - Hubungkan worker container terisolasi (Docker / E2B / Modal / Fly Machines) untuk eksekusi skrip Python/FFmpeg/build kode secara aman di luar proses web Next.js.
 - [ ] **P4-02 (Usage Metering, Plan Limits & Billing)**:

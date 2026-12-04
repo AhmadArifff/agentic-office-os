@@ -7,3 +7,10 @@ out/
 *.tsbuildinfo
 next-env.d.ts
 scratch/
+prisma/*.db
+prisma/*.db-*
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+storage/
