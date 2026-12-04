@@ -7,7 +7,9 @@ import {
   Boxes,
   CheckCircle2,
   Compass,
+  Download,
   KeyRound,
+  Loader2,
   LogIn,
   LogOut,
   Moon,
@@ -16,6 +18,7 @@ import {
   Send,
   ShieldCheck,
   Sliders,
+  Sparkles,
   Sun,
 } from 'lucide-react';
 import {
@@ -40,6 +43,7 @@ import {
   ProviderKeysModal,
 } from '@/components/ProviderKeysModal';
 import type { LightingPreset } from '@/lib/office-scene';
+import type { SerializedOodaRun } from '@/lib/ooda/engine';
 
 interface AuthMeState {
   loaded: boolean;
@@ -129,6 +133,11 @@ export default function AgenticOfficePage() {
   const [commandInput, setCommandInput] = useState<string>('');
   const [logs, setLogs] = useState<ActivityLogEntry[]>(INITIAL_LOGS);
   const [vaultModalOpen, setVaultModalOpen] = useState<boolean>(false);
+  const [liveRuns, setLiveRuns] = useState<SerializedOodaRun[]>([]);
+  const [activeLiveRun, setActiveLiveRun] = useState<SerializedOodaRun | null>(null);
+  const [liveOodaBusy, setLiveOodaBusy] = useState<boolean>(false);
+  const [liveOodaError, setLiveOodaError] = useState<string | null>(null);
+  const [reworkNote, setReworkNote] = useState<string>('');
   const [authState, setAuthState] = useState<AuthMeState>({
     loaded: false,
     authenticated: false,
@@ -137,6 +146,32 @@ export default function AgenticOfficePage() {
     rosterStats: null,
     providerKeys: [],
   });
+
+  const hasGeminiByok = useMemo(
+    () => authState.providerKeys.some((k) => k.provider === 'gemini'),
+    [authState.providerKeys]
+  );
+
+  const loadWorkspaceRuns = useCallback(async () => {
+    try {
+      const res = await fetch('/api/ooda/runs', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as { runs?: SerializedOodaRun[] };
+      const fetched = data.runs ?? [];
+      setLiveRuns(fetched);
+      if (fetched.length > 0) {
+        const latest = fetched[0];
+        setActiveLiveRun(latest);
+        if (latest.oodaStage === 'awaiting_approval') {
+          setPendingApproval(true);
+          setOodaStage('awaiting_approval');
+          setReworkCount(latest.tasks[0]?.reworkIterationCount ?? 0);
+        }
+      }
+    } catch {
+      // Non-fatal fallback; keep existing demo logs
+    }
+  }, []);
 
   const refreshAuthState = useCallback(async () => {
     try {
@@ -149,18 +184,25 @@ export default function AgenticOfficePage() {
         rosterStats?: AuthMeState['rosterStats'];
         providerKeys?: ProviderKeySummary[];
       };
+      const isAuthed = Boolean(data.authenticated);
       setAuthState({
         loaded: true,
-        authenticated: Boolean(data.authenticated),
+        authenticated: isAuthed,
         user: data.user ?? null,
         workspace: data.workspace ?? null,
         rosterStats: data.rosterStats ?? null,
         providerKeys: data.providerKeys ?? [],
       });
+      if (isAuthed) {
+        void loadWorkspaceRuns();
+      } else {
+        setLiveRuns([]);
+        setActiveLiveRun(null);
+      }
     } catch {
       setAuthState((prev) => ({ ...prev, loaded: true }));
     }
-  }, []);
+  }, [loadWorkspaceRuns]);
 
   useEffect(() => {
     void refreshAuthState();
@@ -425,8 +467,153 @@ export default function AgenticOfficePage() {
     [activePrompt, clearSimTimers, pushLog]
   );
 
-  const handleApproveRelease = useCallback(() => {
+  const startLiveGeminiOodaRun = useCallback(
+    async (promptText: string) => {
+      clearSimTimers();
+      setLiveOodaError(null);
+      setActivePrompt(promptText);
+      setActiveTab('office');
+      setSimRunning(true);
+      setLiveOodaBusy(true);
+      setPendingApproval(false);
+      setOodaStage('observe');
+
+      setSelectedAgentId('aria');
+      setAgentStates({
+        aria: 'THINKING',
+        raka: 'WORKING',
+        bima: 'IDLE',
+        arga: 'IDLE',
+      });
+      setCameraFocus((prev) => ({ kind: 'zone', id: 'lobby', seq: prev.seq + 1 }));
+      pushLog(
+        'Aria',
+        `OODA Nyata (Gemini BYOK): Memproses brief "${promptText}"...`,
+        'info'
+      );
+
+      // Visual choreography while Gemini API executes Observe -> Build -> Review
+      timersRef.current.push(
+        window.setTimeout(() => {
+          setOodaStage('orient');
+          setSelectedAgentId('raka');
+          setCameraFocus((prev) => ({
+            kind: 'zone',
+            id: 'build_lab',
+            seq: prev.seq + 1,
+          }));
+        }, 1800)
+      );
+
+      timersRef.current.push(
+        window.setTimeout(() => {
+          setOodaStage('decide');
+          const seq = walkSeqRef.current++;
+          setActiveWalk({
+            agentId: 'raka',
+            waypoints: [
+              [-2.2, 0, 2.4],
+              [-1.1, 0, 0.1],
+              [1.8, 0, 0.1],
+              [2.6, 0, 2.5],
+            ],
+            endFacingY: Math.PI * 0.4,
+            carryOrb: true,
+            seq,
+          });
+        }, 4200)
+      );
+
+      try {
+        const res = await fetch('/api/ooda/runs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ goalPrompt: promptText }),
+        });
+        const data = (await res.json()) as {
+          run?: SerializedOodaRun;
+          error?: string;
+        };
+
+        clearSimTimers();
+
+        if (!res.ok || !data.run) {
+          const errText = data.error ?? 'Eksekusi OODA nyata gagal.';
+          setLiveOodaError(errText);
+          setSimRunning(false);
+          setOodaStage('halted');
+          pushLog('Arga', `Error OODA: ${errText}`, 'alert');
+          return;
+        }
+
+        const run = data.run;
+        setActiveLiveRun(run);
+        setLiveRuns((prev) => [run, ...prev.filter((r) => r.id !== run.id)]);
+        setOodaStage(run.oodaStage);
+        setReworkCount(run.tasks[0]?.reworkIterationCount ?? 0);
+
+        // Stream persisted HandoffEvents into Agent Inspector log
+        run.handoffs.forEach((h) => {
+          const tone: ActivityLogEntry['tone'] =
+            h.fromRole === 'tech-critic' || h.fromRole === 'deadlock-fallback-resolver'
+              ? 'alert'
+              : h.fromRole.includes('qa') || h.fromRole.includes('security')
+                ? 'qa'
+                : h.fromRole === 'triage-router'
+                  ? 'info'
+                  : 'build';
+          pushLog(h.fromName, h.summary, tone);
+        });
+
+        setSelectedAgentId('arga');
+        setAgentStates({
+          aria: 'IDLE',
+          raka: 'IDLE',
+          bima: 'IDLE',
+          arga: 'WAITING_APPROVAL',
+        });
+        setCameraFocus((prev) => ({
+          kind: 'zone',
+          id: 'boardroom',
+          seq: prev.seq + 1,
+        }));
+        setPendingApproval(true);
+      } catch {
+        clearSimTimers();
+        setLiveOodaError('Koneksi ke endpoint OODA terputus.');
+        setSimRunning(false);
+      } finally {
+        setLiveOodaBusy(false);
+      }
+    },
+    [clearSimTimers, pushLog]
+  );
+
+  const handleApproveRelease = useCallback(async () => {
     clearSimTimers();
+    if (activeLiveRun && authState.authenticated) {
+      setLiveOodaBusy(true);
+      try {
+        const res = await fetch(`/api/ooda/runs/${activeLiveRun.id}/approve`, {
+          method: 'POST',
+        });
+        const data = (await res.json()) as {
+          run?: SerializedOodaRun;
+          error?: string;
+        };
+        if (res.ok && data.run) {
+          setActiveLiveRun(data.run);
+          setLiveRuns((prev) =>
+            prev.map((r) => (r.id === data.run!.id ? data.run! : r))
+          );
+        } else if (data.error) {
+          setLiveOodaError(data.error);
+        }
+      } finally {
+        setLiveOodaBusy(false);
+      }
+    }
+
     setPendingApproval(false);
     setSimRunning(false);
     setOodaStage('completed');
@@ -443,13 +630,85 @@ export default function AgenticOfficePage() {
     }));
     pushLog(
       'Arga',
-      'Disetujui Founder! Artefak tersimpan di Private Bucket & siap deploy.',
+      'Disetujui Founder! Artefak resmi dirilis dan siap diunduh di Mission Control.',
       'qa'
     );
-  }, [clearSimTimers, pushLog]);
+  }, [activeLiveRun, authState.authenticated, clearSimTimers, pushLog]);
 
-  const handleRequestRework = useCallback(() => {
+  const handleRequestRework = useCallback(async () => {
     clearSimTimers();
+    if (activeLiveRun && authState.authenticated) {
+      setLiveOodaBusy(true);
+      setLiveOodaError(null);
+      setSelectedAgentId('raka');
+      setAgentStates({
+        aria: 'IDLE',
+        raka: 'WORKING',
+        bima: 'REVIEWING',
+        arga: 'THINKING',
+      });
+      setCameraFocus((prev) => ({
+        kind: 'zone',
+        id: 'build_lab',
+        seq: prev.seq + 1,
+      }));
+      try {
+        const res = await fetch(`/api/ooda/runs/${activeLiveRun.id}/rework`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ feedback: reworkNote }),
+        });
+        const data = (await res.json()) as {
+          run?: SerializedOodaRun;
+          circuitBreakerTripped?: boolean;
+          error?: string;
+        };
+        if (!res.ok || !data.run) {
+          setLiveOodaError(data.error ?? 'Revisi gagal dijalankan.');
+          return;
+        }
+
+        const updatedRun = data.run;
+        setActiveLiveRun(updatedRun);
+        setLiveRuns((prev) =>
+          prev.map((r) => (r.id === updatedRun.id ? updatedRun : r))
+        );
+        const newCount = updatedRun.tasks[0]?.reworkIterationCount ?? reworkCount;
+        setReworkCount(newCount);
+        setReworkNote('');
+
+        if (data.circuitBreakerTripped) {
+          setPendingApproval(false);
+          setSimRunning(false);
+          setOodaStage('halted');
+          pushLog(
+            'Gema',
+            'Circuit Breaker 3/3 aktif! Loop revisi dihentikan otomatis untuk klarifikasi Founder.',
+            'alert'
+          );
+        } else {
+          setOodaStage(updatedRun.oodaStage);
+          setSelectedAgentId('arga');
+          setAgentStates({
+            aria: 'IDLE',
+            raka: 'IDLE',
+            bima: 'IDLE',
+            arga: 'WAITING_APPROVAL',
+          });
+          setPendingApproval(true);
+          pushLog(
+            'Arga',
+            `Revisi #${newCount}/3 selesai diverifikasi independen. Menunggu keputusan Founder.`,
+            'qa'
+          );
+        }
+      } finally {
+        setLiveOodaBusy(false);
+      }
+      return;
+    }
+
+    // Local Demo fallback
     setPendingApproval(false);
     const nextCount = Math.min(3, reworkCount + 1);
     setReworkCount(nextCount);
@@ -473,7 +732,7 @@ export default function AgenticOfficePage() {
       'alert'
     );
     setSimRunning(false);
-  }, [clearSimTimers, pushLog, reworkCount]);
+  }, [activeLiveRun, authState.authenticated, clearSimTimers, pushLog, reworkCount, reworkNote]);
 
   const handleResetDemo = useCallback(() => {
     clearSimTimers();
@@ -541,9 +800,14 @@ export default function AgenticOfficePage() {
 
   const handleSubmitCommand = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!commandInput.trim()) return;
-    startOodaDemoFlow(commandInput.trim());
+    const trimmed = commandInput.trim();
+    if (!trimmed || liveOodaBusy) return;
     setCommandInput('');
+    if (authState.authenticated && hasGeminiByok) {
+      void startLiveGeminiOodaRun(trimmed);
+    } else {
+      startOodaDemoFlow(trimmed);
+    }
   };
 
   return (
@@ -684,20 +948,37 @@ export default function AgenticOfficePage() {
           {simRunning ? (
             <button
               type="button"
+              disabled={liveOodaBusy}
               onClick={handleResetDemo}
-              className="flex items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-3 py-1.5 text-xs font-medium text-[#ECF1F7] hover:border-[#F43F5E]"
+              className="flex items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-3 py-1.5 text-xs font-medium text-[#ECF1F7] hover:border-[#F43F5E] disabled:opacity-60"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset</span>
+              {liveOodaBusy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#38BDF8]" />
+              ) : (
+                <RotateCcw className="h-3.5 w-3.5" />
+              )}
+              <span>{liveOodaBusy ? 'Menjalankan...' : 'Reset'}</span>
             </button>
           ) : (
             <button
               type="button"
-              onClick={() => startOodaDemoFlow()}
+              onClick={() =>
+                authState.authenticated && hasGeminiByok
+                  ? void startLiveGeminiOodaRun(activePrompt)
+                  : startOodaDemoFlow()
+              }
               className="flex items-center gap-1.5 rounded-md bg-[#38BDF8] px-3 py-1.5 text-xs font-semibold text-[#0B0F14] transition-opacity hover:opacity-90"
             >
-              <Play className="h-3.5 w-3.5" />
-              <span>Simulasi OODA</span>
+              {authState.authenticated && hasGeminiByok ? (
+                <Sparkles className="h-3.5 w-3.5" />
+              ) : (
+                <Play className="h-3.5 w-3.5" />
+              )}
+              <span>
+                {authState.authenticated && hasGeminiByok
+                  ? 'OODA Nyata'
+                  : 'Simulasi OODA'}
+              </span>
             </button>
           )}
         </div>
@@ -775,42 +1056,100 @@ export default function AgenticOfficePage() {
               </div>
             </div>
 
+            {/* Live OODA Error Toast (if BYOK / API fails) */}
+            {liveOodaError && (
+              <div
+                role="alert"
+                className="absolute left-4 top-4 z-20 flex max-w-md items-start justify-between gap-3 rounded-lg border border-[#F43F5E]/70 bg-[#181219]/95 px-3.5 py-2.5 text-xs text-[#FECDD3]"
+              >
+                <span>{liveOodaError}</span>
+                <button
+                  type="button"
+                  onClick={() => setLiveOodaError(null)}
+                  className="shrink-0 font-mono text-[10px] uppercase text-[#FB7185] hover:underline"
+                >
+                  Tutup
+                </button>
+              </div>
+            )}
+
             {/* Floating Human-in-the-Loop Escalation Approval Card (Glass Overlay #2 + Single Focus Glow per DESIGN.md R-13) */}
             {pendingApproval && (
               <div
                 role="dialog"
                 aria-label="Persetujuan Founder - Escalation Gate"
-                className="absolute right-4 top-4 w-80 rounded-lg border border-[#F43F5E]/70 bg-[#121720]/95 p-4 shadow-[0_0_24px_rgba(244,63,94,0.22)] backdrop-blur-md"
+                className="absolute right-4 top-4 w-96 max-w-[calc(100%-2rem)] rounded-lg border border-[#F43F5E]/70 bg-[#121720]/95 p-4 shadow-[0_0_24px_rgba(244,63,94,0.22)] backdrop-blur-md"
               >
                 <div className="flex items-start gap-2.5">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F43F5E]" />
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <div className="font-mono text-[10px] uppercase tracking-wider text-[#F43F5E]">
                       Escalation Gate // Arga Menunggu
                     </div>
                     <h3 className="mt-0.5 text-sm font-semibold text-[#ECF1F7]">
-                      Konfirmasi Rilis Artefak
+                      {activeLiveRun?.tasks[0]?.title ?? 'Konfirmasi Rilis Artefak'}
                     </h3>
                     <p className="mt-1 text-xs leading-relaxed text-[#9AA8BC]">
-                      Raka (Build Lab) selesai &amp; Bima (QA Vault) lolos audit independen.
-                      Setujui migrasi &amp; simpan artefak ke Private Bucket?
+                      {activeLiveRun?.tasks[0]
+                        ? `${activeLiveRun.tasks[0].builderName} selesai membangun & ${activeLiveRun.tasks[0].reviewerName} menyelesaikan review independen (No Self-Review).`
+                        : 'Raka (Build Lab) selesai & Bima (QA Vault) lolos audit independen. Setujui migrasi & simpan artefak ke Private Storage?'}
                     </p>
                   </div>
                 </div>
 
+                {activeLiveRun?.artifacts[0] && (
+                  <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-[#253041] bg-[#18202C] px-2.5 py-2 text-xs">
+                    <span className="truncate font-mono text-[11px] text-[#CBD5E1]">
+                      {activeLiveRun.artifacts[0].originalFilename}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('mission')}
+                        className="text-[11px] font-medium text-[#9AA8BC] hover:text-[#ECF1F7]"
+                      >
+                        Preview
+                      </button>
+                      <a
+                        href={activeLiveRun.artifacts[0].downloadUrl}
+                        className="inline-flex items-center gap-1 font-medium text-[#38BDF8] hover:underline"
+                      >
+                        <Download className="h-3 w-3" />
+                        <span>Unduh</span>
+                      </a>
+                    </div>
+                  </div>
+                )}
+
+                {activeLiveRun && authState.authenticated && (
+                  <input
+                    type="text"
+                    value={reworkNote}
+                    onChange={(e) => setReworkNote(e.target.value)}
+                    placeholder="Catatan revisi opsional untuk Builder..."
+                    className="mt-2.5 w-full rounded-md border border-[#253041] bg-[#0B0F14] px-2.5 py-1.5 text-xs text-[#ECF1F7] placeholder:text-[#7A8A9F] focus:border-[#38BDF8] focus:outline-none"
+                  />
+                )}
+
                 <div className="mt-3 flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={handleApproveRelease}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-[#10B981] px-3 py-1.5 text-xs font-semibold text-[#0B0F14] hover:opacity-90"
+                    disabled={liveOodaBusy}
+                    onClick={() => void handleApproveRelease()}
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-[#10B981] px-3 py-1.5 text-xs font-semibold text-[#0B0F14] hover:opacity-90 disabled:opacity-50"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {liveOodaBusy ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    )}
                     <span>Setujui &amp; Rilis</span>
                   </button>
                   <button
                     type="button"
-                    onClick={handleRequestRework}
-                    className="rounded-md border border-[#253041] bg-[#18202C] px-3 py-1.5 text-xs font-medium text-[#ECF1F7] hover:border-[#F43F5E]"
+                    disabled={liveOodaBusy}
+                    onClick={() => void handleRequestRework()}
+                    className="rounded-md border border-[#253041] bg-[#18202C] px-3 py-1.5 text-xs font-medium text-[#ECF1F7] hover:border-[#F43F5E] disabled:opacity-50"
                   >
                     Revisi ({reworkCount}/3)
                   </button>
@@ -834,10 +1173,19 @@ export default function AgenticOfficePage() {
             />
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-3 py-1.5 text-xs font-medium text-[#ECF1F7] transition-colors hover:border-[#38BDF8] hover:text-[#38BDF8]"
+              disabled={liveOodaBusy}
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-3 py-1.5 text-xs font-medium text-[#ECF1F7] transition-colors hover:border-[#38BDF8] hover:text-[#38BDF8] disabled:opacity-50"
             >
-              <Send className="h-3.5 w-3.5" />
-              <span>Kirim ke Aria</span>
+              {liveOodaBusy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Send className="h-3.5 w-3.5" />
+              )}
+              <span>
+                {authState.authenticated && hasGeminiByok
+                  ? 'Eksekusi Gemini'
+                  : 'Kirim ke Aria'}
+              </span>
             </button>
           </form>
         </div>
@@ -865,6 +1213,8 @@ export default function AgenticOfficePage() {
               reworkCount={reworkCount}
               activePrompt={activePrompt}
               onSelectHeroAgent={handleFocusAgent}
+              liveRuns={liveRuns}
+              activeLiveRun={activeLiveRun}
             />
           </div>
         )}

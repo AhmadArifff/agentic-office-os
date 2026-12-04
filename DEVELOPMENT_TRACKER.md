@@ -2,7 +2,7 @@
 
 > **Single Source of Truth Progres Pembangunan**: Dokumen ini tersinkronisasi dengan [`.agents/session-state.json`](./.agents/session-state.json), [`DESIGN.md`](./DESIGN.md), [`SOURCES.md`](./SOURCES.md), dan [`.agents/knowledge/saas-agentic-office-blueprint.md`](./.agents/knowledge/saas-agentic-office-blueprint.md).
 > **Terakhir Diperbarui**: `2026-12-05`
-> **Posisi Saat Ini**: **Fase 2 (`P2-01` & `P2-02`) SELESAI & TERVERIFIKASI** (`Prisma 6.19.3` SQLite WAL `dev.db`, Auth `scrypt` + cookie `HttpOnly`, Auto-Seed 24 Agen, BYOK AES-256-GCM Vault) -> Siap lanjut ke **`P2-03` (Mesin OODA Nyata Berbasis Gemini API BYOK)**.
+> **Posisi Saat Ini**: **Fase 2A (`P2-01`, `P2-02`, `P2-03`) SELESAI & TERVERIFIKASI** (`Prisma 6.19.3` SQLite WAL, Auth `scrypt`, Auto-Seed 24 Agen, BYOK AES-256-GCM Vault, & Mesin OODA Nyata Gemini API + Private Local Storage) -> Siap lanjut ke **Fase 2B (`P2-04`, `P2-05`, `P2-05B`: Live Event Stream + Ekspansi 24 Roster + Simulation Command Dashboard HUD)**.
 > **GitHub Origin**: `https://github.com/AhmadArifff/agentic-office-os.git` (`main`).
 
 ---
@@ -13,7 +13,7 @@
 | :---: | :--- | :---: | :---: | :--- |
 | **Fase 0** | **Spoke Scaffolding, Design System & Skema DB Dasar** | **DONE (Schema Local)** | 100% *(migrasi Supabase siap untuk tahap deploy)* | `supabase_audit.py` 0 temuan, `sql_audit.py` HIGH=0, `contrast-check.py` 12/12 PASS |
 | **Fase 1** | **Living 3D Office Prototype & Visual Gate (4 Hero VRM Agents)** | **DONE & APPROVED** | 100% | `tsc --noEmit` PASS, `next build` PASS, Playwright QA 0 error / 0 warning, User Approved Style 1 |
-| **Fase 2** | **Prisma Local Auth/DB + BYOK AES-256-GCM + Gemini OODA Engine + 24 Roster + Simulation HUD** | **IN PROGRESS** | 40% *(P2-01 & P2-02 DONE)* | Prisma SQLite WAL jalan lokal, Auth + Auto-Seed 24 Roster + BYOK Vault aktif (`tsc`/`next build`/audit PASS), lanjut P2-03 Gemini OODA |
+| **Fase 2** | **Prisma Local Auth/DB + BYOK AES-256-GCM + Gemini OODA Engine + 24 Roster + Simulation HUD** | **IN PROGRESS** | 65% *(P2-01..P2-03 DONE)* | Prisma SQLite WAL + Auth + BYOK Vault + Gemini OODA Engine + Artifact Download lulus (`tsc`/`next build`/audit PASS); lanjut Fase 2B Simulation HUD |
 | **Fase 3** | **5-Zone Isometric 3D Office Upgrade + Asset & Office Simulator Forge** | **PLANNED** | 0% | Panggung 3D 5-zona + Dinding Kanban 3D + aliran data cahaya 60fps, drag-drop properti kantor tersimpan di `office_layouts`, ekspor aset nyata |
 | **Fase 4** | **Supabase Production Cutover, Isolated Sandbox Workers, Metering/Billing & Hardening** | **PLANNED** | 0% | Cutover Prisma/Auth/Storage ke Supabase live (`getClaims()` + RLS), job sandbox terisolasi, kuota/billing aktif, Playwright E2E penuh |
 
@@ -65,12 +65,12 @@
 - [x] **P2-02 (BYOK Vault Terenkripsi AES-256-GCM)**:
   - Implementasi enkripsi server-side AES-256-GCM + AAD (`workspaceId:provider`) untuk `UserProviderKey` (Gemini / OpenAI / Anthropic).
   - Buat modal pengaturan **Provider Keys (BYOK Vault)** (`src/components/ProviderKeysModal.tsx`) + API `GET/POST/DELETE /api/settings/provider-keys` & `POST /api/settings/provider-keys/test` (uji koneksi live ke Gemini via header `x-goog-api-key`, OpenAI, Anthropic) dengan masking aman (tidak pernah kirim plaintext key kembali ke browser).
-- [ ] **P2-03 (Mesin OODA Nyata Berbasis Gemini API)**:
-  - Bangun Route Handler orkestrator OODA (`POST /api/ooda/runs`, `POST /api/ooda/runs/[id]/approve`, `POST /api/ooda/runs/[id]/rework`):
-    - **Observe (Aria)**: klasifikasi intent & ekstrak constraint terstruktur (JSON schema).
-    - **Orient & Build (Raka / Builder relevan)**: hasilkan draf artefak nyata (kode SQL/TS, spesifikasi, atau copy) + simpan ke `ooda_tasks` & `storage/private-workspace-artifacts/`.
-    - **Independent Review (Bima / Tania)**: panggil model reviewer terpisah (menegakkan `builder_role <> reviewer_role`).
-    - **Governance & Escalation (Arga)**: jalankan checklist Delivery Gate, tahan rilis di status `awaiting_approval` sampai Founder menekan tombol **Setujui & Rilis** atau **Revisi** (dengan Circuit Breaker keras pada `rework_iteration_count = 3`).
+- [x] **P2-03 (Mesin OODA Nyata Berbasis Gemini API)**:
+  - Bangun Route Handler orkestrator OODA (`GET/POST /api/ooda/runs`, `POST /api/ooda/runs/[id]/approve`, `POST /api/ooda/runs/[id]/rework`, `GET /api/artifacts/[id]/download`) + `src/lib/ooda/gemini-client.ts`, `src/lib/ooda/engine.ts`, dan `src/lib/storage/local-artifacts.ts`:
+    - **Observe (Aria)**: klasifikasi intent & ekstrak constraint terstruktur (`responseMimeType: application/json`), memilih `builderRole` & `reviewerRole` berbeda.
+    - **Orient & Build (Builder relevan)**: hasilkan draf artefak nyata (Markdown + kode/SQL/spesifikasi) + simpan ke `ooda_tasks` & `storage/private-workspace-artifacts/<workspaceId>/<runId>/` (dengan SHA-256 & anti path-traversal).
+    - **Independent Review (Reviewer terpisah)**: panggil model reviewer independen (`builder_role <> reviewer_role`).
+    - **Governance & Escalation (Arga)**: tahan rilis di status `awaiting_approval` sampai Founder menekan **Setujui & Rilis** atau **Revisi** (dengan Circuit Breaker keras di `rework_iteration_count = 3`, plus tampilan riwayat & tombol unduh artefak di `MissionControlView`).
 - [ ] **P2-04 (Live Event Stream Lokal / SSE + Persistence)**:
   - Hubungkan pergerakan karakter, status animasi, `handoff_events`, dan log stream secara real-time via Server-Sent Events (SSE) terproteksi per `workspace_id` (siap swap ke Supabase Realtime Broadcast di `P4-00`).
 - [ ] **P2-05 (Ekspansi Roster 24 Peran + Active Roster Lazy Loading)**:

@@ -39,9 +39,9 @@
     "2026-12-05: backend, database-architect, supabase, defensive-security-review (Dual-Stage Local Prisma SQLite WAL -> Deploy Supabase approved by user; P2-01 & P2-02 active)"
   ],
   "active_subtask": {
-    "id": "T-04B",
-    "task": "Fase 2A (P2-03): Mesin OODA Nyata Berbasis Gemini API (BYOK Vault decrypt server-side, Observe -> Build -> Independent Review -> Escalation Approval Gate, simpan artefak ke storage/private-workspace-artifacts/)",
-    "owner_role": "backend-engineer",
+    "id": "T-05",
+    "task": "Fase 2B (P2-04..P2-06): Live Event Stream SSE lokal + Ekspansi 24-Role Roster (Active Pool 6-8 VRM) + Simulation Command Dashboard HUD live (Visual Anchor Opsi A: Left Agent Status, Bottom Log & Trend, Right Network Graph, Telemetry Charts & Task Pipeline; toggle ke Studio Mode)",
+    "owner_role": "frontend-engineer",
     "status": "pending",
     "rework_iteration_count": 0
   },
@@ -76,9 +76,9 @@
     },
     {
       "id": "T-04B",
-      "task": "Fase 2A (P2-03): Mesin OODA nyata via Gemini BYOK (Observe -> Build -> Independent Review -> Escalation Gate + Local Private Storage)",
+      "task": "Fase 2A (P2-03): Mesin OODA nyata via Gemini BYOK (Observe -> Build -> Independent Review -> Escalation Gate + Local Private Storage + Download API + MissionControl preview)",
       "owner_role": "backend-engineer",
-      "status": "pending",
+      "status": "done",
       "rework_iteration_count": 0
     },
     {
@@ -142,12 +142,12 @@
     }
   ],
   "open_questions": [
-    "Setelah P2-01 & P2-02 (Prisma SQLite WAL + Auth + BYOK Vault) terverifikasi, lanjut ke P2-03 (Mesin OODA nyata dengan Gemini BYOK)."
+    "Siap commit & push P2-03 ke GitHub, lalu lanjut ke Fase 2B (P2-04..P2-05B: Simulation Command Dashboard HUD live mengacu pada Visual Anchor scratch/ui-references/simulation-command-dashboard-goal.jpg + 24 Roster Active Pool)."
   ],
   "last_reviewer_verdict": {
     "role": "qa-engineer",
     "result": "approved",
-    "note": "P2-01 & P2-02 (Prisma 6.19.3 SQLite WAL + Local Session Auth + 24-Roster Seed + BYOK AES-256-GCM Vault) lulus verifikasi: tsc --noEmit PASS, next build PASS, sql_audit.py HIGH=0, supabase_audit.py 0 findings (supabase/ & src/), WAL+AES-GCM+AAD+DB Triggers self-test PASS, 0 em dash."
+    "note": "P2-03 (Gemini BYOK OODA Engine + Local Private Storage + Approve/Rework Circuit Breaker + Artifact Download + UI Integration) lulus verifikasi: tsc --noEmit PASS, next build PASS (14 routes), supabase_audit.py 0 findings (32 src files), path-traversal & cross-tenant storage guard PASS, 0 em dash."
   },
   "git_autopush_enabled": false,
   "database": "prisma_sqlite_local_to_supabase_deploy",
