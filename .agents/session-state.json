@@ -103,6 +103,13 @@
       "rework_iteration_count": 0
     },
     {
+      "id": "T-06B2",
+      "task": "Fase 3B-2 (P3-01B): Autonomous NPC Autopilot & Spatial Awareness Engine (NavGraph 5-zona, POI & chair reservation, personal-space steering, peer glance, custom prop awareness, Auto NPC toggle, & OODA/Builder yield)",
+      "owner_role": "frontend-engineer",
+      "status": "done",
+      "rework_iteration_count": 0
+    },
+    {
       "id": "T-06C",
       "task": "Fase 3C (P3-02..P3-04): Modular Avatar & Loadout Customizer + Asset Forge Generators (pixelfx/logo-design/Gemini) + Orphan Cleanup",
       "owner_role": "frontend-engineer",
@@ -156,12 +163,12 @@
     }
   ],
   "open_questions": [
-    "Siap commit & push P3-01 (Interactive 3D Office Room Builder) ke GitHub, lalu lanjut ke P3-02 (Modular Avatar & Loadout Customizer)."
+    "P3-01B (Autonomous NPC Autopilot & Spatial Awareness) selesai & terverifikasi! Siap commit & push P3-01B ke GitHub lalu lanjut ke P3-02 (Modular Avatar & Loadout Customizer)."
   ],
   "last_reviewer_verdict": {
     "role": "qa-engineer",
     "result": "approved",
-    "note": "P3-00 (Playwright Visual QA 0 console error/warning, 0 overflow, 4 screenshots verified, pushed 01a56c3) & P3-01 (Interactive 3D Room Builder + /api/office-layout optimistic locking) lulus: tsc --noEmit PASS, next build PASS (16 routes), supabase_audit.py 0 findings (41 src files), optimistic lock test PASS, 0 em dash."
+    "note": "P3-01B Autonomous NPC Autopilot lulus verifikasi: tsc --noEmit PASS, next build PASS (16 routes), supabase_audit.py 0 findings (42 src files), simulasi invarian NPC PASS (141 walks, 11 orb handoffs, 18 custom prop visits, 0 double-chair, 0 air-sitting), 0 em dash."
   },
   "git_autopush_enabled": false,
   "database": "prisma_sqlite_local_to_supabase_deploy",

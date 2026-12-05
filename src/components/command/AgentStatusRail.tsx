@@ -31,6 +31,7 @@ interface AgentStatusRailProps {
   togglingRoleId: string | null;
   onToggleRoleActive: (roleId: string, nextActive: boolean) => void;
   liveRuns: SerializedOodaRun[];
+  npcActivities?: Record<string, string>;
 }
 
 const TIER_ACCENT: Record<RoleTier | string, string> = {
@@ -108,6 +109,7 @@ export function AgentStatusRail({
   togglingRoleId,
   onToggleRoleActive,
   liveRuns,
+  npcActivities = {},
 }: AgentStatusRailProps) {
   const effectiveRoster: WorkspaceRosterItem[] =
     rosterItems.length > 0
@@ -231,6 +233,11 @@ export function AgentStatusRail({
                       {state.replace('_', ' ')}
                     </span>
                   </div>
+                  {npcActivities[hero.id] && (
+                    <div className="mt-1 truncate font-mono text-[9px] text-[#38BDF8]">
+                      {npcActivities[hero.id]}
+                    </div>
+                  )}
                 </div>
               </div>
             </button>

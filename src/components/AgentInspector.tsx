@@ -29,6 +29,7 @@ interface AgentInspectorProps {
   onTriggerWalkTest: (agentId: string) => void;
   logs: ActivityLogEntry[];
   customSkinLabel?: string;
+  currentActivity?: string;
 }
 
 const POSE_BUTTONS: {
@@ -51,6 +52,7 @@ export function AgentInspector({
   onTriggerWalkTest,
   logs,
   customSkinLabel,
+  currentActivity,
 }: AgentInspectorProps) {
   return (
     <aside className="flex h-full flex-col border-l border-[#253041] bg-[#121720] text-[#ECF1F7]">
@@ -94,7 +96,7 @@ export function AgentInspector({
             </span>
           </div>
           <p className="mt-1 text-xs leading-relaxed text-[#E2E8F0]">
-            {agent.personaNote}
+            {currentActivity ? `Aktivitas NPC: ${currentActivity}` : agent.personaNote}
           </p>
         </div>
       </div>

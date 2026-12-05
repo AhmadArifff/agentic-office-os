@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link';
 import {
   AlertTriangle,
+  Bot,
   Boxes,
   CheckCircle2,
   Compass,
@@ -142,6 +143,18 @@ export default function AgenticOfficePage() {
   }>({ kind: 'overview', id: 'overview', seq: 0 });
 
   const [activeWalk, setActiveWalk] = useState<ActiveWalkCommand | null>(null);
+  const [npcAutopilot, setNpcAutopilot] = useState<boolean>(true);
+  const [npcActivities, setNpcActivities] = useState<Record<string, string>>({
+    aria: 'Orkestrasi Podium',
+    raka: 'Ngoding Code Lab',
+    bima: 'Audit QA Vault',
+    arga: 'Tinjau Delivery Gate',
+  });
+  const [manualPoseNotice, setManualPoseNotice] = useState<{
+    agentId: string;
+    state: AgentAnimState;
+    seq: number;
+  } | null>(null);
   const [oodaStage, setOodaStage] = useState<string>('observe');
   const [simRunning, setSimRunning] = useState<boolean>(false);
   const [pendingApproval, setPendingApproval] = useState<boolean>(false);
@@ -593,6 +606,12 @@ export default function AgenticOfficePage() {
   const handleChangeAgentState = useCallback(
     (agentId: string, nextState: AgentAnimState) => {
       setAgentStates((prev) => ({ ...prev, [agentId]: nextState }));
+      setManualPoseNotice((prev) => ({
+        agentId,
+        state: nextState,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+      setNpcActivities((prev) => ({ ...prev, [agentId]: `Manual: ${nextState}` }));
       const hero = HERO_AGENTS.find((a) => a.id === agentId);
       if (hero) {
         pushLog(hero.name, `Animasi diubah manual -> ${nextState}`, 'info');
@@ -600,6 +619,36 @@ export default function AgenticOfficePage() {
     },
     [pushLog]
   );
+
+  const handleNpcActivityUpdate = useCallback(
+    (update: {
+      states?: Record<string, AgentAnimState>;
+      labels?: Record<string, string>;
+      log?: {
+        agentName: string;
+        text: string;
+        tone: ActivityLogEntry['tone'];
+      } | null;
+    }) => {
+      if (update.states) {
+        setAgentStates((prev) => ({ ...prev, ...update.states }));
+      }
+      if (update.labels) {
+        setNpcActivities((prev) => ({ ...prev, ...update.labels }));
+      }
+      if (update.log) {
+        pushLog(update.log.agentName, update.log.text, update.log.tone);
+      }
+    },
+    [pushLog]
+  );
+
+  const autopilotEffectiveActive =
+    npcAutopilot &&
+    !simRunning &&
+    !liveOodaBusy &&
+    !pendingApproval &&
+    !buildMode;
 
   const handleTriggerWalkTest = useCallback(
     (agentId: string) => {
@@ -1198,6 +1247,22 @@ export default function AgenticOfficePage() {
           {activeTab === 'office' && (
             <button
               type="button"
+              onClick={() => setNpcAutopilot((v) => !v)}
+              title="Aktifkan/nonaktifkan kesadaran NPC Autopilot (gerak & aktivitas mandiri)"
+              className={`hidden items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors md:flex ${
+                npcAutopilot
+                  ? 'border-[#10B981]/60 bg-[#10B981]/10 text-[#10B981]'
+                  : 'border-[#253041] bg-[#18202C] text-[#9AA8BC] hover:border-[#38BDF8] hover:text-[#ECF1F7]'
+              }`}
+            >
+              <Bot className="h-3.5 w-3.5 shrink-0" />
+              <span>{npcAutopilot ? 'Auto NPC' : 'Manual'}</span>
+            </button>
+          )}
+
+          {activeTab === 'office' && (
+            <button
+              type="button"
               onClick={() => {
                 setBuildMode((b) => !b);
                 setSelectedPropId(null);
@@ -1366,6 +1431,9 @@ export default function AgenticOfficePage() {
                 void handleToggleRoleActive(roleId, next)
               }
               liveRuns={liveRuns}
+              npcActivities={
+                autopilotEffectiveActive ? npcActivities : undefined
+              }
             />
           </div>
         )}
@@ -1395,6 +1463,9 @@ export default function AgenticOfficePage() {
               selectedPropId={selectedPropId}
               onPlaceProp={handlePlaceProp}
               onSelectProp={setSelectedPropId}
+              autopilotActive={autopilotEffectiveActive}
+              manualPoseNotice={manualPoseNotice}
+              onNpcActivityUpdate={handleNpcActivityUpdate}
             />
 
             {/* Floating Camera & Hero Dock (Glass Overlay #1 of 2 max per DESIGN.md R-10) */}
@@ -1636,6 +1707,11 @@ export default function AgenticOfficePage() {
               onTriggerWalkTest={handleTriggerWalkTest}
               logs={logs}
               customSkinLabel={customAvatarLabels[selectedAgent.id]}
+              currentActivity={
+                autopilotEffectiveActive
+                  ? npcActivities[selectedAgent.id]
+                  : undefined
+              }
             />
           </div>
         )}

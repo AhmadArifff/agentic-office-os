@@ -30,6 +30,7 @@ import {
   PlacedOfficeProp,
   snapToOfficeGrid,
 } from '@/data/office-props';
+import { NpcAutopilotCoordinator } from '@/lib/npc-autopilot';
 
 export interface ActiveWalkCommand {
   agentId: string;
@@ -57,6 +58,17 @@ interface OfficeViewport3DProps {
   selectedPropId?: string | null;
   onPlaceProp?: (x: number, z: number) => void;
   onSelectProp?: (propId: string | null) => void;
+  autopilotActive?: boolean;
+  manualPoseNotice?: { agentId: string; state: AgentAnimState; seq: number } | null;
+  onNpcActivityUpdate?: (update: {
+    states?: Record<string, AgentAnimState>;
+    labels?: Record<string, string>;
+    log?: {
+      agentName: string;
+      text: string;
+      tone: 'info' | 'build' | 'qa' | 'alert';
+    } | null;
+  }) => void;
 }
 
 interface ScreenBadge {
@@ -64,6 +76,7 @@ interface ScreenBadge {
   name: string;
   roleId: string;
   state: AgentAnimState;
+  activityLabel: string;
   accentHex: string;
   x: number;
   y: number;
@@ -80,9 +93,14 @@ interface RuntimeAgent {
   walkQueue: THREE.Vector3[];
   walkEndFacingY: number;
   walkSeq: number;
+  walkMode: 'ooda' | 'npc';
   carryingOrb: boolean;
   targetPos: THREE.Vector3;
   targetYaw: number;
+  npcAnchorPos: THREE.Vector3 | null;
+  npcAnchorYaw: number | null;
+  localNpcState: AgentAnimState | null;
+  activityLabel: string;
 }
 
 export function OfficeViewport3D({
@@ -103,6 +121,9 @@ export function OfficeViewport3D({
   selectedPropId = null,
   onPlaceProp,
   onSelectProp,
+  autopilotActive = true,
+  manualPoseNotice = null,
+  onNpcActivityUpdate,
 }: OfficeViewport3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [loadedCount, setLoadedCount] = useState(0);
@@ -149,6 +170,19 @@ export function OfficeViewport3D({
 
   const onSelectPropRef = useRef(onSelectProp);
   onSelectPropRef.current = onSelectProp;
+
+  const autopilotActiveRef = useRef(autopilotActive);
+  autopilotActiveRef.current = autopilotActive;
+
+  const onNpcActivityUpdateRef = useRef(onNpcActivityUpdate);
+  onNpcActivityUpdateRef.current = onNpcActivityUpdate;
+
+  const npcBrainRef = useRef<NpcAutopilotCoordinator | null>(null);
+  if (!npcBrainRef.current) {
+    npcBrainRef.current = new NpcAutopilotCoordinator();
+  }
+
+  const loadedCountRef = useRef(0);
 
   // 1. Mount Three.js WebGL Scene, Office Architecture, & Load 4 Smooth VRM Hero Avatars
   useEffect(() => {
@@ -230,6 +264,9 @@ export function OfficeViewport3D({
 
       scene.add(group);
 
+      const initLabel =
+        npcBrainRef.current?.getMemory(cfg.id)?.activityLabel ?? '';
+
       runtimeMap[cfg.id] = {
         config: cfg,
         container: group,
@@ -240,9 +277,14 @@ export function OfficeViewport3D({
         walkQueue: [],
         walkEndFacingY: startYaw,
         walkSeq: -1,
+        walkMode: 'ooda',
         carryingOrb: false,
         targetPos: new THREE.Vector3(...startPos),
         targetYaw: startYaw,
+        npcAnchorPos: null,
+        npcAnchorYaw: null,
+        localNpcState: null,
+        activityLabel: initLabel,
       };
     });
     agentsRef.current = runtimeMap;
@@ -277,6 +319,7 @@ export function OfficeViewport3D({
             );
             rt.animator.setSelected(cfg.id === selectedAgentRef.current);
             count += 1;
+            loadedCountRef.current = count;
             if (!cancelled) setLoadedCount(count);
           } catch (err) {
             if (!cancelled) {
@@ -452,15 +495,70 @@ export function OfficeViewport3D({
 
       let orbActive = false;
 
-      // Update each Hero Agent's pathfinding, orientation, pose, and selection ring
+      // Advance autonomous NPC brain when autopilot is active and avatars are ready
+      const npcBrain = npcBrainRef.current;
+      if (
+        npcBrain &&
+        autopilotActiveRef.current &&
+        loadedCountRef.current >= HERO_AGENTS.length
+      ) {
+        const livePositions: Record<
+          string,
+          { x: number; z: number; isWalking: boolean }
+        > = {};
+        Object.values(runtimeMap).forEach((rt) => {
+          livePositions[rt.config.id] = {
+            x: rt.container.position.x,
+            z: rt.container.position.z,
+            isWalking: rt.walkQueue.length > 0,
+          };
+        });
+
+        const stepResult = npcBrain.step(dt, livePositions);
+        if (stepResult.walkOrders.length > 0 || stepResult.logEvent) {
+          const nextStates: Record<string, AgentAnimState> = {};
+          const nextLabels: Record<string, string> = {};
+
+          stepResult.walkOrders.forEach((order) => {
+            const rt = runtimeMap[order.agentId];
+            if (!rt) return;
+            rt.walkQueue = order.waypoints.map(
+              ([x, y, z]) => new THREE.Vector3(x, y, z)
+            );
+            rt.walkEndFacingY = order.endFacingY;
+            rt.carryingOrb = order.carryOrb;
+            rt.walkSeq = -1;
+            rt.walkMode = 'npc';
+            rt.localNpcState = null;
+            const dest = order.waypoints[order.waypoints.length - 1];
+            rt.npcAnchorPos = new THREE.Vector3(dest[0], dest[1], dest[2]);
+            rt.npcAnchorYaw = order.endFacingY;
+            rt.activityLabel = order.activityLabel;
+
+            nextStates[order.agentId] = 'WALKING_HANDOFF';
+            nextLabels[order.agentId] = order.activityLabel;
+          });
+
+          onNpcActivityUpdateRef.current?.({
+            states: Object.keys(nextStates).length > 0 ? nextStates : undefined,
+            labels: Object.keys(nextLabels).length > 0 ? nextLabels : undefined,
+            log: stepResult.logEvent,
+          });
+        }
+      }
+
+      // Update each Hero Agent's pathfinding, peer avoidance, orientation, pose, and selection ring
       Object.values(runtimeMap).forEach((rt) => {
-        const currentState = agentStatesRef.current[rt.config.id] ?? 'IDLE';
+        const effectiveState =
+          rt.walkQueue.length > 0
+            ? 'WALKING_HANDOFF'
+            : (rt.localNpcState ?? agentStatesRef.current[rt.config.id] ?? 'IDLE');
         const isSel = rt.config.id === selectedAgentRef.current;
 
         const ringMat = rt.selectRing.material as THREE.MeshBasicMaterial;
         ringMat.opacity = isSel
           ? 0.72 + Math.sin(elapsed * 4.2) * 0.16
-          : currentState === 'WAITING_APPROVAL'
+          : effectiveState === 'WAITING_APPROVAL'
             ? 0.55 + Math.sin(elapsed * 5.0) * 0.25
             : 0.16;
 
@@ -469,7 +567,7 @@ export function OfficeViewport3D({
           const toNext = nextPt.clone().sub(rt.container.position);
           toNext.y = 0;
           const dist = toNext.length();
-          const speed = 1.85;
+          const speed = 1.78;
 
           if (dist < 0.09) {
             rt.container.position.x = nextPt.x;
@@ -479,15 +577,47 @@ export function OfficeViewport3D({
               rt.targetPos.copy(rt.container.position);
               rt.targetYaw = rt.walkEndFacingY;
               rt.carryingOrb = false;
-              const finishedSeq = rt.walkSeq;
-              rt.walkSeq = -1;
-              if (finishedSeq >= 0) {
-                onWalkCompleteRef.current?.(rt.config.id, finishedSeq);
+
+              if (rt.walkMode === 'npc' && npcBrain) {
+                rt.walkMode = 'ooda';
+                const arrived = npcBrain.notifyWalkCompleted(rt.config.id);
+                if (arrived) {
+                  rt.localNpcState = arrived.state;
+                  rt.activityLabel = arrived.activityLabel;
+                  rt.npcAnchorPos = new THREE.Vector3(...arrived.anchorPos);
+                  rt.npcAnchorYaw = arrived.anchorYaw;
+                  onNpcActivityUpdateRef.current?.({
+                    states: { [rt.config.id]: arrived.state },
+                    labels: { [rt.config.id]: arrived.activityLabel },
+                  });
+                }
+              } else {
+                const finishedSeq = rt.walkSeq;
+                rt.walkSeq = -1;
+                if (finishedSeq >= 0) {
+                  onWalkCompleteRef.current?.(rt.config.id, finishedSeq);
+                }
               }
             }
           } else {
             toNext.normalize();
-            rt.container.position.addScaledVector(toNext, Math.min(dist, speed * dt));
+            const stepMove = toNext.clone().multiplyScalar(Math.min(dist, speed * dt));
+
+            // Personal-space steering so walking NPCs smoothly step around peers
+            Object.values(runtimeMap).forEach((other) => {
+              if (other.config.id === rt.config.id) return;
+              const awayX = rt.container.position.x - other.container.position.x;
+              const awayZ = rt.container.position.z - other.container.position.z;
+              const sepSq = awayX * awayX + awayZ * awayZ;
+              if (sepSq > 0.0004 && sepSq < 0.81) {
+                const sep = Math.sqrt(sepSq);
+                const push = ((0.9 - sep) / 0.9) * 0.75 * dt;
+                stepMove.x += (awayX / sep) * push;
+                stepMove.z += (awayZ / sep) * push;
+              }
+            });
+
+            rt.container.position.add(stepMove);
             const desiredYaw = Math.atan2(toNext.x, toNext.z);
             const deltaYaw = Math.atan2(
               Math.sin(desiredYaw - rt.container.rotation.y),
@@ -508,18 +638,47 @@ export function OfficeViewport3D({
             office.handoffOrb.rotation.y = elapsed * 2.5;
           }
         } else {
-          // Smoothly align agent to desk seat (WORKING) or standing spot
-          const anchor =
-            currentState === 'WORKING'
-              ? rt.config.deskPosition
-              : rt.config.standPosition;
-          const yaw =
-            currentState === 'WORKING'
-              ? rt.config.deskFacingY
-              : rt.config.standFacingY;
+          // Hold autonomous NPC destination when autopilot owns this agent; otherwise align to home desk/stand spot
+          const useNpcAnchor = autopilotActiveRef.current && rt.npcAnchorPos !== null;
+          if (useNpcAnchor && rt.npcAnchorPos) {
+            rt.targetPos.copy(rt.npcAnchorPos);
+            rt.targetYaw = rt.npcAnchorYaw ?? rt.config.standFacingY;
 
-          rt.targetPos.set(...anchor);
-          rt.targetYaw = yaw;
+            // Subtle peer look awareness when standing near another agent (non-seated)
+            if (effectiveState !== 'WORKING') {
+              for (const other of Object.values(runtimeMap)) {
+                if (other.config.id === rt.config.id) continue;
+                const dx = other.container.position.x - rt.container.position.x;
+                const dz = other.container.position.z - rt.container.position.z;
+                const distSq = dx * dx + dz * dz;
+                if (distSq > 0.25 && distSq < 4.2) {
+                  const lookYaw = Math.atan2(dx, dz);
+                  const baseYaw = rt.npcAnchorYaw ?? 0;
+                  const diff = Math.atan2(
+                    Math.sin(lookYaw - baseYaw),
+                    Math.cos(lookYaw - baseYaw)
+                  );
+                  if (Math.abs(diff) < 1.25) {
+                    rt.targetYaw = baseYaw + diff * 0.45;
+                  }
+                  break;
+                }
+              }
+            }
+          } else {
+            const anchor =
+              effectiveState === 'WORKING'
+                ? rt.config.deskPosition
+                : rt.config.standPosition;
+            const yaw =
+              effectiveState === 'WORKING'
+                ? rt.config.deskFacingY
+                : rt.config.standFacingY;
+
+            rt.targetPos.set(...anchor);
+            rt.targetYaw = yaw;
+          }
+
           rt.container.position.lerp(rt.targetPos, 1 - Math.exp(-5.0 * dt));
           const deltaYaw = Math.atan2(
             Math.sin(rt.targetYaw - rt.container.rotation.y),
@@ -529,9 +688,7 @@ export function OfficeViewport3D({
         }
 
         if (rt.animator) {
-          rt.animator.setState(
-            rt.walkQueue.length > 0 ? 'WALKING_HANDOFF' : currentState
-          );
+          rt.animator.setState(effectiveState);
           rt.animator.setSelected(isSel);
           rt.animator.update(dt, reducedMotion);
         }
@@ -551,7 +708,7 @@ export function OfficeViewport3D({
           const state =
             rt.walkQueue.length > 0
               ? 'WALKING_HANDOFF'
-              : (agentStatesRef.current[cfg.id] ?? 'IDLE');
+              : (rt.localNpcState ?? agentStatesRef.current[cfg.id] ?? 'IDLE');
           const headHeight = state === 'WORKING' ? 1.48 : 1.88;
           projVec.set(
             rt.container.position.x,
@@ -565,6 +722,7 @@ export function OfficeViewport3D({
             name: cfg.name,
             roleId: cfg.roleId,
             state,
+            activityLabel: autopilotActiveRef.current ? rt.activityLabel : '',
             accentHex: cfg.accentHex,
             x: (projVec.x * 0.5 + 0.5) * cw,
             y: (-projVec.y * 0.5 + 0.5) * ch,
@@ -630,7 +788,46 @@ export function OfficeViewport3D({
     if (officeRef.current) {
       officeRef.current.syncCustomProps(placedProps, selectedPropId);
     }
+    npcBrainRef.current?.setCustomProps(placedProps);
   }, [placedProps, selectedPropId]);
+
+  // 2D. Yield autonomous NPC paths immediately when user starts OODA, Builder, or disables Auto NPC
+  useEffect(() => {
+    if (!autopilotActive) {
+      Object.values(agentsRef.current).forEach((rt) => {
+        rt.localNpcState = null;
+        rt.npcAnchorPos = null;
+        rt.npcAnchorYaw = null;
+        if (rt.walkMode === 'npc') {
+          rt.walkQueue = [];
+          rt.carryingOrb = false;
+          rt.walkMode = 'ooda';
+        }
+      });
+    }
+  }, [autopilotActive]);
+
+  // 2E. Lock one agent temporarily when user manually chooses a pose in Studio Mode
+  useEffect(() => {
+    if (!manualPoseNotice || manualPoseNotice.seq === 0) return;
+    npcBrainRef.current?.lockAgentTemporarily(
+      manualPoseNotice.agentId,
+      manualPoseNotice.state,
+      'Mode Manual',
+      25
+    );
+    const rt = agentsRef.current[manualPoseNotice.agentId];
+    if (rt) {
+      rt.localNpcState = null;
+      rt.npcAnchorPos = null;
+      rt.npcAnchorYaw = null;
+      if (rt.walkMode === 'npc') {
+        rt.walkQueue = [];
+        rt.carryingOrb = false;
+        rt.walkMode = 'ooda';
+      }
+    }
+  }, [manualPoseNotice]);
 
   // 3. Smooth Camera Focus Transitions (Overview / Zone / Agent)
   useEffect(() => {
@@ -672,15 +869,25 @@ export function OfficeViewport3D({
     }
   }, [cameraFocus]);
 
-  // 4. Trigger Waypoint Walking Handoff
+  // 4. Trigger Waypoint Walking Handoff (User / OODA Run overrides NPC)
   useEffect(() => {
     if (!activeWalk) return;
+    npcBrainRef.current?.lockAgentTemporarily(
+      activeWalk.agentId,
+      'IDLE',
+      'Handoff Manual / OODA',
+      16
+    );
     const rt = agentsRef.current[activeWalk.agentId];
     if (!rt) return;
     rt.walkQueue = activeWalk.waypoints.map(([x, y, z]) => new THREE.Vector3(x, y, z));
     rt.walkEndFacingY = activeWalk.endFacingY;
     rt.carryingOrb = activeWalk.carryOrb;
     rt.walkSeq = activeWalk.seq;
+    rt.walkMode = 'ooda';
+    rt.localNpcState = null;
+    rt.npcAnchorPos = null;
+    rt.npcAnchorYaw = null;
   }, [activeWalk]);
 
   // 5. Swappable Skin Hot-Reload (Custom .vrm or Style 2 .glb dropped in Asset Forge)
@@ -777,6 +984,11 @@ export function OfficeViewport3D({
                 <span className="font-mono text-[9px] uppercase text-[#9AA8BC]">
                   {b.state.replace('_', ' ')}
                 </span>
+                {b.activityLabel && (
+                  <span className="hidden max-w-[128px] truncate border-l border-[#253041] pl-1.5 text-[10px] text-[#38BDF8] sm:inline">
+                    {b.activityLabel}
+                  </span>
+                )}
               </div>
             </div>
           );
