@@ -2,7 +2,7 @@
 
 > **Single Source of Truth Progres Pembangunan**: Dokumen ini tersinkronisasi dengan [`.agents/session-state.json`](./.agents/session-state.json), [`DESIGN.md`](./DESIGN.md), [`SOURCES.md`](./SOURCES.md), dan [`.agents/knowledge/saas-agentic-office-blueprint.md`](./.agents/knowledge/saas-agentic-office-blueprint.md).
 > **Terakhir Diperbarui**: `2026-12-05`
-> **Posisi Saat Ini**: **Fase 3 (`P3-00`, `P3-01`, `P3-01B`, `P3-02`, & `P3-03` Asset Generator Pipelines) SELESAI** (`acec80b` ter-push untuk `P3-02`, lalu 4 generator Asset Forge lengkap selesai) -> Siap lanjut ke **`P3-04` (Storage Orphan Cleanup Worker)**.
+> **Posisi Saat Ini**: **Fase 3 (`P3-00..P3-04` + Perbaikan Rigging VRM 0.0) SELESAI 100%** -> Siap commit & push ke GitHub, lalu lanjut **Fase 4 (`P4-00` Supabase Live Production Cutover & Workers)**.
 > **GitHub Origin**: `https://github.com/AhmadArifff/agentic-office-os.git` (`main`).
 
 ---
@@ -14,7 +14,7 @@
 | **Fase 0** | **Spoke Scaffolding, Design System & Skema DB Dasar** | **DONE (Schema Local)** | 100% *(migrasi Supabase siap untuk tahap deploy)* | `supabase_audit.py` 0 temuan, `sql_audit.py` HIGH=0, `contrast-check.py` 12/12 PASS |
 | **Fase 1** | **Living 3D Office Prototype & Visual Gate (4 Hero VRM Agents)** | **DONE & APPROVED** | 100% | `tsc --noEmit` PASS, `next build` PASS, Playwright QA 0 error / 0 warning, User Approved Style 1 |
 | **Fase 2** | **Prisma Local Auth/DB + BYOK AES-256-GCM + Gemini OODA Engine + 24 Roster + Simulation HUD** | **DONE (Local Tier 0 PASS)** | 100% *(P2-01..P2-05B DONE; Playwright E2E on-demand)* | Prisma SQLite WAL + Auth + BYOK + Gemini OODA + SSE + 24 Roster + Simulation Command HUD lulus `tsc`/`next build`/`supabase_audit` (0 temuan) |
-| **Fase 3** | **5-Zone Isometric 3D Office Upgrade + NPC Autopilot + Asset & Office Simulator Forge** | **IN PROGRESS** | 88% *(P3-00..P3-03 DONE)* | Panggung 3D 5-zona + Room Builder + NPC Autopilot + Avatar Customizer + **P3-03 4 Asset Generators** selesai; tersisa P3-04 Cleanup Worker |
+| **Fase 3** | **5-Zone Isometric 3D Office Upgrade + NPC Autopilot + Asset & Office Simulator Forge** | **DONE (Local + Visual Fix)** | 100% *(P3-00..P3-04 DONE)* | Panggung 3D 5-zona + Room Builder + NPC Autopilot + Avatar Customizer + 4 Asset Generators + Orphan Cleanup Worker + Fix Rigging VRM 0.0 lulus verifikasi |
 | **Fase 4** | **Supabase Production Cutover, Isolated Sandbox Workers, Metering/Billing & Hardening** | **PLANNED** | 0% | Cutover Prisma/Auth/Storage ke Supabase live (`getClaims()` + RLS), job sandbox terisolasi, kuota/billing aktif, Playwright E2E penuh |
 
 ---
@@ -105,8 +105,9 @@
     - **Logo Vector Forge (`logo-generator.ts`)**: 4 template SVG geometris murni tanpa live `<text>`, audit kualitas otomatis (`svg_audit`), & uji legibilitas 16/32/64px.
     - **A-Pose 3D Turnaround (`POST /api/forge/turnaround`)**: Gemini Flash Image BYOK (PNG berlatar putih) + fallback Gemini Flash Spec (`.md`) + paket prompt export siap pakai ke TRELLIS / Hunyuan3D / VRoid Studio.
     - **Architecture Diagram (`architecture-diagram.ts`)**: 3 topologi interaktif ortogonal (termasuk Workspace Live Stack aktual) + salin Mermaid & ekspor SVG terisolasi.
-- [ ] **P3-04 (Storage Orphan Cleanup Worker)**:
-  - Implementasi antrean hapus objek Storage (`pgmq` + scheduled Edge Function) saat artefak/avatar dihapus (tanpa pernah menjalankan `DELETE FROM storage.objects` via SQL).
+- [x] **P3-04 (Storage Orphan Cleanup Worker & Bugfix Rigging VRM 0.0)**:
+  - **Selesai**: Pekerja pembersihan file yatim/soft-delete terisolasi tenant di [`src/lib/storage/orphan-cleanup.ts`](src/lib/storage/orphan-cleanup.ts) + endpoint `GET/POST /api/storage/cleanup` + kontrol Dry-Run & Clean di [`AssetForgePanel.tsx`](src/components/AssetForgePanel.tsx), serta migrasi paritas Supabase [`0003_storage_orphan_cleanup_queue.sql`](supabase/migrations/0003_storage_orphan_cleanup_queue.sql) (`private.storage_cleanup_jobs` tanpa `DELETE FROM storage.objects`).
+  - **Bugfix Kritis (`case-20261205-vrm0-normalized-bone-inversion`)**: Konjugasi sumbu X/Z kuaternion normalized bone khusus VRM 0.0 (`bima.vrm`, `arga.vrm`) pasca `VRMUtils.rotateVRM0` & kalibrasi sendi `WORKING` / `REVIEWING` / `WAITING_APPROVAL` / `WALKING_HANDOFF` di `src/lib/vrm-animator.ts`.
 
 ---
 

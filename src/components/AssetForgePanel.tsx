@@ -14,6 +14,7 @@ import {
   Save,
   Sliders,
   Sparkles,
+  Trash2,
   UserCog,
 } from 'lucide-react';
 import { FULL_24_ROSTER, HERO_AGENTS, SkinPackId } from '@/data/roster';
@@ -114,6 +115,49 @@ export function AssetForgePanel({
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(
     null
   );
+  const [cleanupBusy, setCleanupBusy] = useState<boolean>(false);
+  const [cleanupSummary, setCleanupSummary] = useState<string | null>(null);
+
+  const handleRunOrphanCleanup = async (dryRun: boolean) => {
+    if (!authenticated) {
+      setCleanupSummary('Masuk terlebih dahulu untuk menjalankan audit Storage workspace.');
+      return;
+    }
+    setCleanupBusy(true);
+    try {
+      const res = await fetch('/api/storage/cleanup', {
+        method: dryRun ? 'GET' : 'POST',
+        headers: dryRun ? undefined : { 'Content-Type': 'application/json' },
+        body: dryRun ? undefined : JSON.stringify({ dryRun: false, includeFreshOrphans: true }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        report?: {
+          scannedFiles: number;
+          retainedActiveFiles: number;
+          softDeletedReclaimed: number;
+          danglingReclaimed: number;
+          reclaimedBytes: number;
+          reclaimedPaths: string[];
+        };
+      };
+      if (!res.ok || !data.report) {
+        setCleanupSummary(data.error ?? 'Gagal menjalankan Storage Orphan Worker.');
+        return;
+      }
+      const r = data.report;
+      const totalReclaim = r.reclaimedPaths.length;
+      setCleanupSummary(
+        dryRun
+          ? `Dry-Run: ${r.scannedFiles} file dipindai (${r.retainedActiveFiles} aktif, ${totalReclaim} yatim / ${r.reclaimedBytes} byte siap dibersihkan).`
+          : `Pembersihan selesai: ${totalReclaim} file yatim (${r.reclaimedBytes} byte) dihapus; ${r.retainedActiveFiles} file aktif aman.`
+      );
+    } catch {
+      setCleanupSummary('Gagal menghubungi endpoint /api/storage/cleanup.');
+    } finally {
+      setCleanupBusy(false);
+    }
+  };
 
   const selectedAgent = useMemo(
     () =>
@@ -679,6 +723,49 @@ export function AssetForgePanel({
               </li>
             </ul>
           </div>
+        </section>
+
+        {/* P3-04 Storage Orphan Cleanup Worker */}
+        <section className="rounded-lg border border-[#253041] bg-[#121720] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#ECF1F7]">
+                <Trash2 className="h-4 w-4 text-[#F59E0B]" />
+                <span>P3-04 Storage Orphan Cleanup Worker</span>
+              </div>
+              <p className="mt-0.5 text-xs text-[#9AA8BC]">
+                Memindai &amp; membersihkan file yatim/soft-delete di disk lokal workspace (cutover via antrean{' '}
+                <code className="text-[#ECF1F7]">storage_cleanup_jobs</code> + Edge{' '}
+                <code className="text-[#ECF1F7]">storage.remove()</code> di P4-00).
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={cleanupBusy}
+                onClick={() => void handleRunOrphanCleanup(true)}
+                className="rounded-md border border-[#253041] bg-[#18202C] px-3 py-1.5 text-xs font-medium text-[#ECF1F7] hover:border-[#38BDF8] disabled:opacity-60"
+              >
+                {cleanupBusy ? 'Memindai...' : 'Audit Dry-Run'}
+              </button>
+              <button
+                type="button"
+                disabled={cleanupBusy}
+                onClick={() => void handleRunOrphanCleanup(false)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#F59E0B]/60 bg-[#231C12] px-3 py-1.5 text-xs font-semibold text-[#FDE68A] hover:bg-[#342817] disabled:opacity-60"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Bersihkan Yatim</span>
+              </button>
+            </div>
+          </div>
+
+          {cleanupSummary && (
+            <p className="mt-2.5 rounded border border-[#253041] bg-[#0B0F14] px-3 py-2 font-mono text-[11px] text-[#CBD5E1]">
+              {cleanupSummary}
+            </p>
+          )}
         </section>
           </>
         )}

@@ -1,7 +1,7 @@
 {
   "project_name": "agentic-office-os",
   "primary_goal": "Agentic Office OS SaaS: Living 3D Virtual Office (Swappable VRM/GLB Humanoid Agents), Mission Control OODA, Asset Forge, and Supabase Multi-Tenant Platform",
-  "current_stage": "PHASE_3_IN_PROGRESS",
+  "current_stage": "PHASE_3_COMPLETED",
   "qa_policy": "tier0-auto_tier12-ondemand",
   "tracker_file": "DEVELOPMENT_TRACKER.md",
   "design_file": "DESIGN.md",
@@ -38,12 +38,13 @@
     "2026-12-04: goal-tracker, rules/32-visual-first-engineering (Visual Anchor simulation-command-dashboard-goal.jpg locked via Opsi A), antislop-human (contrast-check.py 12/12 PASS for 5-zone Cyber Command palette on #121720 & #18202C)",
     "2026-12-05: backend, database-architect, supabase, defensive-security-review (Dual-Stage Local Prisma SQLite WAL -> Deploy Supabase approved by user; P2-01 & P2-02 active)",
     "2026-12-05: frontend, backend, 3d-configurator-simulator, defensive-security-review, antislop, qa (P3-02 Modular Avatar & Loadout Customizer: displayName, skinPack vrm_stylized <-> glb_semireal, HUB_SKILL_CATALOG, glTF magic-byte upload & orphan cleanup)",
-    "2026-12-05: pixelfx, logo-design, archify, stack-diagram, backend, frontend, defensive-security-review (P3-03 Asset Forge Generators: procedural PixelFX PNG+Aseprite JSON, audited vector Logo SVG, Gemini BYOK A-Pose turnaround, & Architecture SVG/Mermaid)"
+    "2026-12-05: pixelfx, logo-design, archify, stack-diagram, backend, frontend, defensive-security-review (P3-03 Asset Forge Generators: procedural PixelFX PNG+Aseprite JSON, audited vector Logo SVG, Gemini BYOK A-Pose turnaround, & Architecture SVG/Mermaid)",
+    "2026-12-05: database-architect, supabase, threejs-animation, qa, tech-critic (P3-04 Orphan Cleanup Worker + migrasi 0003 private.storage_cleanup_jobs + perbaikan konjugasi kuaternion VRM 0.0 case-20261205-vrm0-normalized-bone-inversion)"
   ],
   "active_subtask": {
-    "id": "T-06E",
-    "task": "Fase 3D (P3-04): Storage Orphan Cleanup Worker & Verification Queue (lokal + siap cutover pgmq Supabase)",
-    "owner_role": "backend-engineer",
+    "id": "T-07",
+    "task": "Fase 4 (P4-00..P4-04): Supabase Production Cutover (PostgreSQL Pooler 6543 + Auth getClaims + Storage RLS + Realtime), Isolated Sandbox Workers (Docker/E2B), Token Metering/Billing SaaS, Commercial Avatar/License Sign-Off, & Final Delivery Gate",
+    "owner_role": "security-engineer",
     "status": "pending",
     "rework_iteration_count": 0
   },
@@ -127,9 +128,9 @@
     },
     {
       "id": "T-06E",
-      "task": "Fase 3D (P3-04): Storage Orphan Cleanup Worker & Verification Queue (lokal + siap cutover pgmq Supabase)",
+      "task": "Fase 3D (P3-04): Storage Orphan Cleanup Worker & Queue Parity (orphan-cleanup.ts, /api/storage/cleanup, 0003_storage_orphan_cleanup_queue.sql) + Bugfix Rigging VRM 0.0 (case-20261205-vrm0-normalized-bone-inversion)",
       "owner_role": "backend-engineer",
-      "status": "pending",
+      "status": "done",
       "rework_iteration_count": 0
     },
     {
@@ -179,12 +180,12 @@
     }
   ],
   "open_questions": [
-    "P3-03 (4 Asset Forge Generators) selesai & siap commit/push ke GitHub! Lanjut ke P3-04 (Storage Orphan Cleanup Worker)?"
+    "Fase 3 (P3-00..P3-04 + Perbaikan Tulang VRM 0.0) selesai 100%! Siap commit & push ke GitHub lalu lanjut ke Fase 4 (P4-00 Supabase Production Cutover)?"
   ],
   "last_reviewer_verdict": {
     "role": "qa-engineer",
     "result": "approved",
-    "note": "P3-03 Asset Forge Generators lulus verifikasi: tsc --noEmit PASS, next build PASS (18 routes), supabase_audit.py 0 findings (52 src files), verify_p303.mjs PASS (PixelFX determinism 5 preset, Logo SVG audit 4 template, Arch Diagram, PNG header & SVG XSS storage guards), 0 em dash."
+    "note": "Fase 3 (P3-04 Orphan Cleanup Worker + Bugfix Rigging VRM 0.0) lulus verifikasi penuh: tsc --noEmit PASS, next build PASS (19 routes), supabase_audit.py 0 findings (src 54 file & migrations 3 file), verify_vrm_poses.mjs PASS (VRM0+VRM1 palm-down -0.99Y), verify_p304.mjs PASS, & Playwright Chrome visual QA PASS (0 console errors, Bima WORKING & Arga THINKING terverifikasi via screenshot), 0 em dash."
   },
   "git_autopush_enabled": false,
   "database": "prisma_sqlite_local_to_supabase_deploy",

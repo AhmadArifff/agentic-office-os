@@ -35,6 +35,7 @@ export class HumanoidAgentAnimator {
   private glbAction: THREE.AnimationAction | null = null;
   private isSelected = false;
   private hipBaseY = 0.92;
+  private isVrm0 = false;
 
   constructor(
     avatar: LoadedAvatar,
@@ -47,6 +48,7 @@ export class HumanoidAgentAnimator {
     this.phaseOffset = phaseOffset;
 
     if (avatar.vrm) {
+      this.isVrm0 = avatar.vrm.meta?.metaVersion === '0';
       const hips = avatar.vrm.humanoid.getNormalizedBoneNode('hips');
       if (hips && hips.position.y > 0.2) {
         this.hipBaseY = hips.position.y;
@@ -132,71 +134,71 @@ export class HumanoidAgentAnimator {
     let hipOffsetY = 0;
 
     if (this.state === 'WORKING') {
-      // Ergonomic seated typing posture with forearms/hands lifted onto mechanical keyboard
-      const typeL = Math.sin(t * 11.5) * 0.045;
-      const typeR = Math.sin(t * 11.5 + 2.3) * 0.045;
+      // Ergonomic seated typing posture with forearms/hands cleanly positioned above keyboard
+      const typeL = Math.sin(t * 11.5) * 0.04;
+      const typeR = Math.sin(t * 11.5 + 2.3) * 0.04;
       const scanMonitor = Math.sin(t * 0.9) * 0.14;
-      hipOffsetY = -0.3;
+      hipOffsetY = -0.26;
 
-      pose.hips = { x: 0.04, y: 0, z: 0 };
+      pose.hips = { x: 0.02, y: 0, z: 0 };
       pose.spine = { x: 0.1 + breath * 0.5, y: 0, z: 0 };
-      pose.chest = { x: 0.07 + breath, y: 0, z: 0 };
+      pose.chest = { x: 0.06 + breath, y: 0, z: 0 };
       pose.neck = { x: 0.06, y: scanMonitor * 0.5, z: 0 };
       pose.head = { x: 0.04, y: scanMonitor * 0.6, z: Math.sin(t * 0.7) * 0.025 };
 
-      // Arms pitched forward above desk height (0.76m), elbows bent naturally inward over keyboard
-      pose.leftUpperArm = { x: -0.92 + typeL * 0.3, y: 0.22, z: -1.18 };
-      pose.leftLowerArm = { x: -0.25, y: -0.95 + typeL, z: 0.15 };
-      pose.leftHand = { x: 0.08 + typeL * 1.4, y: 0, z: -0.06 };
+      // Elbows relaxed beside ribs, forearms level & palms pronated down (-Y) onto keyboard
+      pose.leftUpperArm = { x: -0.52 + typeL * 0.2, y: -0.12, z: -1.32 };
+      pose.leftLowerArm = { x: 0.04 + typeL * 0.25, y: -1.46, z: 0.08 };
+      pose.leftHand = { x: 1.15, y: 0, z: -0.14 + typeL * 1.1 };
 
-      pose.rightUpperArm = { x: -0.92 + typeR * 0.3, y: -0.22, z: 1.18 };
-      pose.rightLowerArm = { x: -0.25, y: 0.95 + typeR, z: -0.15 };
-      pose.rightHand = { x: 0.08 + typeR * 1.4, y: 0, z: 0.06 };
+      pose.rightUpperArm = { x: -0.52 + typeR * 0.2, y: 0.12, z: 1.32 };
+      pose.rightLowerArm = { x: 0.04 + typeR * 0.25, y: 1.46, z: -0.08 };
+      pose.rightHand = { x: 1.15, y: 0, z: 0.14 - typeR * 1.1 };
 
-      // Seated thighs forward (-X), knees bent down (+X)
-      pose.leftUpperLeg = { x: -1.48, y: 0.05, z: -0.05 };
+      // Seated thighs forward (+Z), knees bent cleanly down (-Y) onto floor
+      pose.leftUpperLeg = { x: -1.48, y: 0.04, z: -0.04 };
       pose.leftLowerLeg = { x: 1.48, y: 0, z: 0 };
       pose.leftFoot = { x: 0.04, y: 0, z: 0 };
 
-      pose.rightUpperLeg = { x: -1.48, y: -0.05, z: 0.05 };
+      pose.rightUpperLeg = { x: -1.48, y: -0.04, z: 0.04 };
       pose.rightLowerLeg = { x: 1.48, y: 0, z: 0 };
       pose.rightFoot = { x: 0.04, y: 0, z: 0 };
     } else if (this.state === 'WALKING_HANDOFF') {
-      // Natural bipedal human walk gait (pelvis bounce, counter-rotation, knee bend)
+      // Natural bipedal human walk gait (pelvis bounce, counter-rotation, rear-flexed knee)
       const stride = t * 5.2;
       const sinS = Math.sin(stride);
       const cosS = Math.cos(stride);
-      const bob = Math.abs(sinS) * 0.035;
+      const bob = Math.abs(sinS) * 0.032;
       hipOffsetY = bob - 0.015;
 
-      pose.hips = { x: 0.04, y: sinS * 0.12, z: -sinS * 0.04 };
-      pose.spine = { x: 0.05, y: -sinS * 0.09, z: sinS * 0.03 };
-      pose.chest = { x: 0.03 + breath, y: -sinS * 0.08, z: 0 };
+      pose.hips = { x: 0.03, y: sinS * 0.1, z: -sinS * 0.03 };
+      pose.spine = { x: 0.04, y: -sinS * 0.08, z: sinS * 0.025 };
+      pose.chest = { x: 0.03 + breath, y: -sinS * 0.07, z: 0 };
       pose.neck = { x: -0.03, y: 0, z: 0 };
       pose.head = { x: -0.02, y: Math.sin(t * 1.1) * 0.07, z: 0 };
 
-      // Left arm swings naturally opposite left leg; right arm carries holographic brief
-      pose.leftUpperArm = { x: sinS * 0.42 - 0.06, y: 0, z: -1.28 };
-      pose.leftLowerArm = { x: 0, y: -0.26 - Math.max(0, -sinS) * 0.35, z: 0 };
+      // Left arm swings naturally opposite left leg; right arm carries holographic brief forward
+      pose.leftUpperArm = { x: sinS * 0.36 - 0.06, y: 0, z: -1.30 };
+      pose.leftLowerArm = { x: 0, y: -0.28 - Math.max(0, -sinS) * 0.3, z: 0 };
 
-      pose.rightUpperArm = { x: -0.52 - sinS * 0.08, y: -0.18, z: 1.24 };
-      pose.rightLowerArm = { x: 0, y: 1.12, z: 0 };
+      pose.rightUpperArm = { x: -0.42 - sinS * 0.07, y: 0.12, z: 1.28 };
+      pose.rightLowerArm = { x: 0.12, y: 1.18, z: -0.15 };
 
       const leftLegPitch = -sinS * 0.42;
       const rightLegPitch = sinS * 0.42;
       pose.leftUpperLeg = { x: leftLegPitch, y: 0, z: -0.02 };
-      pose.leftLowerLeg = { x: Math.max(0.06, cosS * 0.58 + 0.16), y: 0, z: 0 };
+      pose.leftLowerLeg = { x: Math.max(0.06, cosS * 0.55 + 0.16), y: 0, z: 0 };
       pose.leftFoot = { x: -leftLegPitch * 0.25, y: 0, z: 0 };
 
       pose.rightUpperLeg = { x: rightLegPitch, y: 0, z: 0.02 };
       pose.rightLowerLeg = {
-        x: Math.max(0.06, -cosS * 0.58 + 0.16),
+        x: Math.max(0.06, -cosS * 0.55 + 0.16),
         y: 0,
         z: 0,
       };
       pose.rightFoot = { x: -rightLegPitch * 0.25, y: 0, z: 0 };
     } else if (this.state === 'REVIEWING' || this.state === 'THINKING') {
-      // Attentive inspection stance: right hand gently raised to chin, thoughtful nod
+      // Attentive inspection stance: right hand gently raised toward chin, left forearm across torso
       const nod = Math.sin(t * 1.6) * 0.07;
       const sway = Math.sin(t * 0.85) * 0.03;
 
@@ -206,80 +208,77 @@ export class HumanoidAgentAnimator {
       pose.neck = { x: 0.04 + nod * 0.5, y: Math.sin(t * 0.7) * 0.12, z: 0 };
       pose.head = { x: 0.04 + nod, y: Math.sin(t * 0.7) * 0.1, z: 0.04 };
 
-      // Left arm folded across torso supporting right elbow
-      pose.leftUpperArm = { x: -0.36, y: 0.35, z: -1.24 };
-      pose.leftLowerArm = { x: 0, y: -1.28, z: 0 };
+      pose.leftUpperArm = { x: -0.25, y: -0.15, z: -1.30 };
+      pose.leftLowerArm = { x: 0.18, y: -1.45, z: 0.28 };
 
-      // Right hand thoughtfully studying holographic telemetry
-      pose.rightUpperArm = { x: -0.78, y: -0.25, z: 1.18 };
-      pose.rightLowerArm = { x: 0, y: 1.55 + Math.sin(t * 1.4) * 0.06, z: 0 };
+      pose.rightUpperArm = { x: -0.74, y: 0.28, z: 1.24 };
+      pose.rightLowerArm = { x: 0.28, y: 1.82 + Math.sin(t * 1.4) * 0.05, z: -0.32 };
 
-      pose.leftUpperLeg = { x: -0.04, y: 0.06, z: -0.04 };
+      pose.leftUpperLeg = { x: -0.03, y: 0.04, z: -0.03 };
       pose.leftLowerLeg = { x: 0.05, y: 0, z: 0 };
-      pose.rightUpperLeg = { x: 0.03, y: -0.06, z: 0.04 };
+      pose.rightUpperLeg = { x: 0.02, y: -0.04, z: 0.03 };
       pose.rightLowerLeg = { x: 0.04, y: 0, z: 0 };
     } else if (this.state === 'WAITING_APPROVAL') {
-      // Polite raised right hand requesting Founder sign-off at Glass Boardroom
-      const wave = Math.sin(t * 3.1) * 0.09;
+      // Polite raised right hand forward/upward requesting Founder sign-off
+      const wave = Math.sin(t * 3.1) * 0.08;
 
-      pose.hips = { x: 0, y: 0.05, z: 0 };
+      pose.hips = { x: 0, y: 0.04, z: 0 };
       pose.spine = { x: -0.02 + breath * 0.5, y: 0, z: 0 };
       pose.chest = { x: -0.02 + breath, y: 0, z: 0 };
-      pose.neck = { x: -0.04, y: Math.sin(t * 1.2) * 0.1, z: 0 };
+      pose.neck = { x: -0.03, y: Math.sin(t * 1.2) * 0.1, z: 0 };
       pose.head = { x: -0.02, y: Math.sin(t * 1.2) * 0.08, z: 0.03 };
 
-      pose.leftUpperArm = { x: -0.08, y: 0.05, z: -1.32 };
+      pose.leftUpperArm = { x: -0.06, y: 0.04, z: -1.32 };
       pose.leftLowerArm = { x: 0, y: -0.24, z: 0 };
 
-      // Raised right arm cleanly above shoulder height
-      pose.rightUpperArm = { x: -2.25 + wave * 0.4, y: -0.15, z: 1.02 + wave };
-      pose.rightLowerArm = { x: 0, y: 0.45 + wave * 0.8, z: 0 };
+      pose.rightUpperArm = { x: -1.45 + wave * 0.25, y: 0.15, z: 0.88 + wave * 0.5 };
+      pose.rightLowerArm = { x: 0.15, y: 0.95 + wave * 0.6, z: -0.1 };
 
       pose.leftUpperLeg = { x: -0.02, y: 0.04, z: -0.03 };
-      pose.leftLowerLeg = { x: 0.03, y: 0, z: 0 };
+      pose.leftLowerLeg = { x: 0.04, y: 0, z: 0 };
       pose.rightUpperLeg = { x: 0.02, y: -0.04, z: 0.03 };
-      pose.rightLowerLeg = { x: 0.03, y: 0, z: 0 };
+      pose.rightLowerLeg = { x: 0.04, y: 0, z: 0 };
     } else if (this.state === 'CELEBRATING') {
-      // Warm satisfied posture + gentle dual-hand welcome/approve gesture
-      const bounce = Math.sin(t * 3.6) * 0.035;
+      // Warm satisfied posture + gentle dual-hand forward gesture
+      const bounce = Math.sin(t * 3.6) * 0.032;
       hipOffsetY = bounce;
 
-      pose.hips = { x: 0, y: Math.sin(t * 1.8) * 0.08, z: 0 };
-      pose.spine = { x: -0.03 + breath, y: 0, z: 0 };
+      pose.hips = { x: 0, y: Math.sin(t * 1.8) * 0.07, z: 0 };
+      pose.spine = { x: -0.02 + breath, y: 0, z: 0 };
       pose.chest = { x: -0.02 + breath, y: 0, z: 0 };
-      pose.head = { x: Math.sin(t * 3.6) * 0.07, y: 0, z: Math.sin(t * 1.8) * 0.05 };
+      pose.head = { x: Math.sin(t * 3.6) * 0.06, y: 0, z: Math.sin(t * 1.8) * 0.04 };
 
-      pose.leftUpperArm = { x: -0.85, y: 0.25, z: -1.08 };
-      pose.leftLowerArm = { x: 0, y: -1.15 + bounce * 3, z: 0 };
+      pose.leftUpperArm = { x: -0.58, y: 0.12, z: -1.16 };
+      pose.leftLowerArm = { x: -0.12, y: -1.25 + bounce * 3, z: 0.2 };
 
-      pose.rightUpperArm = { x: -0.85, y: -0.25, z: 1.08 };
-      pose.rightLowerArm = { x: 0, y: 1.15 - bounce * 3, z: 0 };
+      pose.rightUpperArm = { x: -0.58, y: -0.12, z: 1.16 };
+      pose.rightLowerArm = { x: -0.12, y: 1.25 - bounce * 3, z: -0.2 };
 
-      pose.leftUpperLeg = { x: -0.02, y: 0.05, z: -0.04 };
-      pose.leftLowerLeg = { x: 0.03, y: 0, z: 0 };
-      pose.rightUpperLeg = { x: -0.02, y: -0.05, z: 0.04 };
-      pose.rightLowerLeg = { x: 0.03, y: 0, z: 0 };
+      pose.leftUpperLeg = { x: -0.02, y: 0.04, z: -0.03 };
+      pose.leftLowerLeg = { x: 0.04, y: 0, z: 0 };
+      pose.rightUpperLeg = { x: 0.02, y: -0.04, z: 0.03 };
+      pose.rightLowerLeg = { x: 0.04, y: 0, z: 0 };
     } else {
       // Relaxed standing IDLE (natural weight shift, breathing, soft A-pose arms)
-      const shift = Math.sin(t * 0.9) * 0.035;
-      const lookY = Math.sin(t * 0.65) * 0.16;
+      const shift = Math.sin(t * 0.9) * 0.032;
+      const lookY = Math.sin(t * 0.65) * 0.14;
 
-      pose.hips = { x: 0, y: shift, z: shift * 0.45 };
+      pose.hips = { x: 0, y: shift, z: shift * 0.4 };
       pose.spine = { x: breath * 0.6, y: -shift * 0.4, z: -shift * 0.2 };
       pose.chest = { x: breath, y: 0, z: 0 };
       pose.neck = { x: 0.02, y: lookY * 0.5, z: 0 };
-      pose.head = { x: 0.01, y: lookY * 0.6, z: Math.sin(t * 0.55) * 0.03 };
+      pose.head = { x: 0.01, y: lookY * 0.6, z: Math.sin(t * 0.55) * 0.025 };
 
-      pose.leftUpperArm = { x: -0.06, y: 0.05, z: -1.32 - breath * 0.5 };
-      pose.leftLowerArm = { x: 0, y: -0.2, z: 0 };
+      pose.leftUpperArm = { x: -0.05, y: 0.04, z: -1.32 - breath * 0.4 };
+      pose.leftLowerArm = { x: 0, y: -0.22, z: 0 };
 
-      pose.rightUpperArm = { x: -0.06, y: -0.05, z: 1.32 + breath * 0.5 };
-      pose.rightLowerArm = { x: 0, y: 0.2, z: 0 };
+      pose.rightUpperArm = { x: -0.05, y: -0.04, z: 1.32 + breath * 0.4 };
+      pose.rightLowerArm = { x: 0, y: 0.22, z: 0 };
 
-      pose.leftUpperLeg = { x: -0.02, y: 0.04, z: -0.03 };
-      pose.leftLowerLeg = { x: 0.03, y: 0, z: 0 };
-      pose.rightUpperLeg = { x: 0.02, y: -0.04, z: 0.03 };
-      pose.rightLowerLeg = { x: 0.03, y: 0, z: 0 };
+      pose.leftUpperLeg = { x: -0.02, y: 0.03, z: -0.03 };
+      pose.leftLowerLeg = { x: 0.04, y: 0, z: 0 };
+      pose.rightUpperLeg = { x: 0.02, y: -0.03, z: 0.03 };
+      pose.rightLowerLeg = { x: 0.04, y: 0, z: 0 };
     }
 
     // Smoothly slerp every normalized bone toward target pose
@@ -309,6 +308,10 @@ export class HumanoidAgentAnimator {
       const target = pose[boneName];
       tmpEuler.set(target?.x ?? 0, target?.y ?? 0, target?.z ?? 0, 'XYZ');
       tmpQuat.setFromEuler(tmpEuler);
+      if (this.isVrm0) {
+        // VRMUtils.rotateVRM0(vrm) rotates vrm.scene 180 deg around Y, flipping normalized X/Z axes relative to world
+        tmpQuat.set(-tmpQuat.x, tmpQuat.y, -tmpQuat.z, tmpQuat.w);
+      }
       node.quaternion.slerp(tmpQuat, blend);
     }
 

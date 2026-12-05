@@ -10,7 +10,7 @@ const STORAGE_ROOT = path.resolve(
   PRIVATE_ARTIFACTS_BUCKET
 );
 
-function sanitizePathSegment(input: string, fallback: string): string {
+export function sanitizePathSegment(input: string, fallback: string): string {
   const cleaned = input.replace(/[^a-zA-Z0-9._-]/g, '-').replace(/^\.+/, '');
   return cleaned.slice(0, 80) || fallback;
 }

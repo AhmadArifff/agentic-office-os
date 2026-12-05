@@ -1,0 +1,26 @@
+id: "case-20261205-vrm0-normalized-bone-inversion"
+title: "Distorsi Tulang Patah VRM 0.0 Akibat Kurangnya Konjugasi Sumbu Normalized Bones Pasca rotateVRM0"
+date: "2026-12-05"
+severity: "HIGH"
+affected_component: "src/lib/vrm-animator.ts"
+status: "VERIFIED"
+summary: "Avatar VRM 0.0 (bima.vrm & arga.vrm) mengalami inversi rotasi X/Z saat digerakkan via getNormalizedBoneNode karena VRMUtils.rotateVRM0 memutar vrm.scene 180 derajat terhadap sumbu Y."
+
+problem:
+  symptom: "Saat Bima duduk mengetik (WORKING), lengan terangkat dan terpuntir ke atas/belakang di atas bahu, torso condong ke belakang, serta lutut menekuk menembus sandaran kursi."
+  root_cause: "VRMUtils.rotateVRM0(vrm) memutar vrm.scene sebesar Math.PI pada sumbu Y agar mesh VRM 0.0 menghadap +Z, namun normalizedHumanBonesRoot berada di dalam vrm.scene sehingga sumbu lokal +X dan +Z tulang ternormalisasi terbalik 180 derajat dibanding VRM 1.0 (aria.vrm & raka.vrm). Selain itu sudut bahu/siku WORKING sebelumnya terlalu membuka ke luar."
+
+solution:
+  description: "Deteksi metaVersion === '0' di HumanoidAgentAnimator, konjugasikan kuaternion target normalized bone (-x, y, -z, w) sebelum slerp, serta kalibrasikan sudut sendi WORKING, WALKING_HANDOFF, REVIEWING, WAITING_APPROVAL, CELEBRATING, dan IDLE berdasarkan koordinat dunia nyata meja 0.77m."
+  key_changes:
+    - "Deteksi this.isVrm0 = avatar.vrm.meta?.metaVersion === '0' pada konstruktor HumanoidAgentAnimator."
+    - "Terapkan konjugasi kuaternion tmpQuat.set(-tmpQuat.x, tmpQuat.y, -tmpQuat.z, tmpQuat.w) saat this.isVrm0 bernilai true."
+    - "Kalibrasi ulang Euler WORKING, REVIEWING, WAITING_APPROVAL, dan WALKING_HANDOFF agar siku turun alami di sisi rusuk dan tangan sejajar di atas keyboard."
+
+verification:
+  test_performed: "Verifikasi koordinat sendi dunia di Node (verify_vrm_poses.mjs) untuk keempat model VRM 0.0 & VRM 1.0 serta inspeksi visual browser pada Bima di zona QA Vault."
+  reviewed_by:
+    - role: "qa-engineer"
+      verdict: "approved"
+    - role: "tech-critic"
+      verdict: "approved"
