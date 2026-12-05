@@ -1,5 +1,11 @@
 export interface WorkspaceRealtimeEvent {
-  type: 'connected' | 'ooda_stage' | 'handoff' | 'run_updated' | 'roster_updated';
+  type:
+    | 'connected'
+    | 'ooda_stage'
+    | 'handoff'
+    | 'run_updated'
+    | 'roster_updated'
+    | 'layout_updated';
   workspaceId: string;
   timestamp: string;
   payload: Record<string, unknown>;

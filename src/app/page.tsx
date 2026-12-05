@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Compass,
   Download,
+  Grid2x2,
   KeyRound,
   LayoutDashboard,
   Loader2,
@@ -50,6 +51,13 @@ import {
 } from '@/components/command/AgentStatusRail';
 import { SimulationBottomDock } from '@/components/command/SimulationBottomDock';
 import { TelemetryRightRail } from '@/components/command/TelemetryRightRail';
+import { RoomBuilderBar } from '@/components/RoomBuilderBar';
+import {
+  MAX_CUSTOM_PROPS,
+  OFFICE_PROP_CATALOG,
+  OfficePropType,
+  PlacedOfficeProp,
+} from '@/data/office-props';
 import type { KanbanWallSnapshot, LightingPreset } from '@/lib/office-scene';
 import type { SerializedOodaRun } from '@/lib/ooda/engine';
 
@@ -154,6 +162,15 @@ export default function AgenticOfficePage() {
   const [maxActiveFloor, setMaxActiveFloor] = useState<number>(8);
   const [togglingRoleId, setTogglingRoleId] = useState<string | null>(null);
   const [sseConnected, setSseConnected] = useState<boolean>(false);
+  const [buildMode, setBuildMode] = useState<boolean>(false);
+  const [selectedPropType, setSelectedPropType] =
+    useState<OfficePropType>('holo_table');
+  const [placedProps, setPlacedProps] = useState<PlacedOfficeProp[]>([]);
+  const [selectedPropId, setSelectedPropId] = useState<string | null>(null);
+  const [layoutVersion, setLayoutVersion] = useState<number>(1);
+  const [layoutDirty, setLayoutDirty] = useState<boolean>(false);
+  const [layoutSaving, setLayoutSaving] = useState<boolean>(false);
+  const [layoutSaveStatus, setLayoutSaveStatus] = useState<string | null>(null);
   const [authState, setAuthState] = useState<AuthMeState>({
     loaded: false,
     authenticated: false,
@@ -215,6 +232,24 @@ export default function AgenticOfficePage() {
           : ['Fase 1 Visual Gate VRM', 'Fase 2 BYOK AES-256-GCM'],
     };
   }, [activePrompt, liveRuns, oodaStage, reworkCount]);
+
+  const loadWorkspaceLayout = useCallback(async () => {
+    try {
+      const res = await fetch('/api/office-layout', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        lightingPreset?: LightingPreset;
+        props?: PlacedOfficeProp[];
+        version?: number;
+      };
+      if (data.lightingPreset) setLightingPreset(data.lightingPreset);
+      if (Array.isArray(data.props)) setPlacedProps(data.props);
+      if (typeof data.version === 'number') setLayoutVersion(data.version);
+      setLayoutDirty(false);
+    } catch {
+      // Keep local layout state
+    }
+  }, []);
 
   const loadWorkspaceRoster = useCallback(async () => {
     try {
@@ -281,16 +316,20 @@ export default function AgenticOfficePage() {
       if (isAuthed) {
         void loadWorkspaceRuns();
         void loadWorkspaceRoster();
+        void loadWorkspaceLayout();
       } else {
         setLiveRuns([]);
         setActiveLiveRun(null);
         setRosterItems([]);
         setActiveFloorCount(4);
+        setPlacedProps([]);
+        setLayoutVersion(1);
+        setLayoutDirty(false);
       }
     } catch {
       setAuthState((prev) => ({ ...prev, loaded: true }));
     }
-  }, [loadWorkspaceRoster, loadWorkspaceRuns]);
+  }, [loadWorkspaceLayout, loadWorkspaceRoster, loadWorkspaceRuns]);
 
   useEffect(() => {
     void refreshAuthState();
@@ -370,6 +409,9 @@ export default function AgenticOfficePage() {
     es.addEventListener('roster_updated', () => {
       void loadWorkspaceRoster();
     });
+    es.addEventListener('layout_updated', () => {
+      void loadWorkspaceLayout();
+    });
     es.onerror = () => {
       setSseConnected(false);
     };
@@ -378,7 +420,107 @@ export default function AgenticOfficePage() {
       es.close();
       setSseConnected(false);
     };
-  }, [authState.authenticated, loadWorkspaceRoster, loadWorkspaceRuns]);
+  }, [authState.authenticated, loadWorkspaceLayout, loadWorkspaceRoster, loadWorkspaceRuns]);
+
+  const handlePlaceProp = useCallback(
+    (x: number, z: number) => {
+      if (placedProps.length >= MAX_CUSTOM_PROPS) {
+        setLiveOodaError(
+          `Batas maksimal ${MAX_CUSTOM_PROPS} properti kustom tercapai demi performa 60fps.`
+        );
+        return;
+      }
+      const catalog = OFFICE_PROP_CATALOG.find((c) => c.type === selectedPropType);
+      const id = `prop_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+      const nextProp: PlacedOfficeProp = {
+        id,
+        type: selectedPropType,
+        x,
+        z,
+        rotY: 0,
+        accentHex: catalog?.accentHex ?? '#38BDF8',
+      };
+      setPlacedProps((prev) => [...prev, nextProp]);
+      setSelectedPropId(id);
+      setLayoutDirty(true);
+      setLayoutSaveStatus(null);
+    },
+    [placedProps.length, selectedPropType]
+  );
+
+  const handleRotateSelectedProp = useCallback(() => {
+    if (!selectedPropId) return;
+    setPlacedProps((prev) =>
+      prev.map((p) =>
+        p.id === selectedPropId
+          ? { ...p, rotY: Number(((p.rotY + Math.PI / 2) % (Math.PI * 2)).toFixed(4)) }
+          : p
+      )
+    );
+    setLayoutDirty(true);
+    setLayoutSaveStatus(null);
+  }, [selectedPropId]);
+
+  const handleDeleteSelectedProp = useCallback(() => {
+    if (!selectedPropId) return;
+    setPlacedProps((prev) => prev.filter((p) => p.id !== selectedPropId));
+    setSelectedPropId(null);
+    setLayoutDirty(true);
+    setLayoutSaveStatus(null);
+  }, [selectedPropId]);
+
+  const handleClearAllProps = useCallback(() => {
+    setPlacedProps([]);
+    setSelectedPropId(null);
+    setLayoutDirty(true);
+    setLayoutSaveStatus(null);
+  }, []);
+
+  const handleSaveOfficeLayout = useCallback(async () => {
+    if (!authState.authenticated) return;
+    setLayoutSaving(true);
+    setLiveOodaError(null);
+    setLayoutSaveStatus(null);
+    try {
+      const res = await fetch('/api/office-layout', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          expectedVersion: layoutVersion,
+          lightingPreset,
+          props: placedProps,
+        }),
+      });
+      const data = (await res.json()) as {
+        version?: number;
+        props?: PlacedOfficeProp[];
+        error?: string;
+        latest?: {
+          version: number;
+          props: PlacedOfficeProp[];
+          lightingPreset: LightingPreset;
+        } | null;
+      };
+      if (res.status === 409 && data.latest) {
+        setLayoutVersion(data.latest.version);
+        setPlacedProps(data.latest.props);
+        setLightingPreset(data.latest.lightingPreset);
+        setLayoutDirty(false);
+        setLiveOodaError(data.error ?? 'Konflik versi layout; versi terbaru dimuat.');
+        return;
+      }
+      if (!res.ok) {
+        setLiveOodaError(data.error ?? 'Gagal menyimpan layout kantor.');
+        return;
+      }
+      if (typeof data.version === 'number') setLayoutVersion(data.version);
+      if (Array.isArray(data.props)) setPlacedProps(data.props);
+      setLayoutDirty(false);
+      setLayoutSaveStatus(`Layout tersimpan (v${data.version ?? layoutVersion + 1})`);
+    } finally {
+      setLayoutSaving(false);
+    }
+  }, [authState.authenticated, layoutVersion, lightingPreset, placedProps]);
 
   const handleLogout = useCallback(async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -1056,6 +1198,25 @@ export default function AgenticOfficePage() {
           {activeTab === 'office' && (
             <button
               type="button"
+              onClick={() => {
+                setBuildMode((b) => !b);
+                setSelectedPropId(null);
+              }}
+              title="Aktifkan Interactive 3D Office Room Builder (grid snap 0.5m)"
+              className={`hidden items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors lg:flex ${
+                buildMode
+                  ? 'border-[#38BDF8] bg-[#38BDF8]/15 text-[#38BDF8]'
+                  : 'border-[#253041] bg-[#18202C] text-[#CBD5E1] hover:border-[#38BDF8] hover:text-[#ECF1F7]'
+              }`}
+            >
+              <Grid2x2 className="h-3.5 w-3.5 text-[#38BDF8]" />
+              <span>Builder</span>
+            </button>
+          )}
+
+          {activeTab === 'office' && (
+            <button
+              type="button"
               onClick={() =>
                 setOfficeLayoutMode((m) =>
                   m === 'command' ? 'studio' : 'command'
@@ -1229,6 +1390,11 @@ export default function AgenticOfficePage() {
               kanbanSnapshot={kanbanSnapshot}
               activeWalk={activeWalk}
               onWalkComplete={handleWalkComplete}
+              buildMode={buildMode}
+              placedProps={placedProps}
+              selectedPropId={selectedPropId}
+              onPlaceProp={handlePlaceProp}
+              onSelectProp={setSelectedPropId}
             />
 
             {/* Floating Camera & Hero Dock (Glass Overlay #1 of 2 max per DESIGN.md R-10) */}
@@ -1383,6 +1549,29 @@ export default function AgenticOfficePage() {
               </div>
             )}
           </div>
+
+          {/* Interactive 3D Room Builder Docked Toolbar (visible when Builder active) */}
+          {buildMode && (
+            <RoomBuilderBar
+              selectedPropType={selectedPropType}
+              onSelectPropType={setSelectedPropType}
+              placedProps={placedProps}
+              selectedPropId={selectedPropId}
+              onRotateSelected={handleRotateSelectedProp}
+              onDeleteSelected={handleDeleteSelectedProp}
+              onClearAll={handleClearAllProps}
+              onSaveLayout={() => void handleSaveOfficeLayout()}
+              onClose={() => {
+                setBuildMode(false);
+                setSelectedPropId(null);
+              }}
+              saving={layoutSaving}
+              dirty={layoutDirty}
+              layoutVersion={layoutVersion}
+              authenticated={authState.authenticated}
+              saveStatus={layoutSaveStatus}
+            />
+          )}
 
           {/* Simulation Command Bottom Dock (LIVE SIMULATION LOG + TREN SKOR QA) */}
           {officeLayoutMode === 'command' && (

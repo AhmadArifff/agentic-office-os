@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ROOM_ZONES, RoomZoneId } from '@/data/roster';
+import type { PlacedOfficeProp } from '@/data/office-props';
 
 export type LightingPreset = 'cyber_command' | 'studio_day' | 'night_ops';
 
@@ -14,6 +15,8 @@ export interface KanbanWallSnapshot {
 
 export interface BuiltOfficeEnvironment {
   group: THREE.Group;
+  customPropsGroup: THREE.Group;
+  buildGhostRing: THREE.Mesh;
   ambientLight: THREE.HemisphereLight;
   keyLight: THREE.DirectionalLight;
   fillLight: THREE.DirectionalLight;
@@ -22,6 +25,11 @@ export interface BuiltOfficeEnvironment {
   zoneFloorRings: Record<RoomZoneId, THREE.Mesh>;
   setLighting: (preset: LightingPreset, scene: THREE.Scene) => void;
   updateKanbanWall: (snapshot: KanbanWallSnapshot) => void;
+  setBuildModeOverlay: (visible: boolean) => void;
+  syncCustomProps: (
+    props: PlacedOfficeProp[],
+    selectedPropId: string | null
+  ) => void;
   updateDynamicEffects: (
     elapsed: number,
     activeStage: string,
@@ -599,6 +607,191 @@ interface DataConduitRuntime {
   speed: number;
 }
 
+function disposeObjectSubtree(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {
+      obj.geometry?.dispose();
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (!m) continue;
+        for (const val of Object.values(m)) {
+          if (val instanceof THREE.Texture) val.dispose();
+        }
+        m.dispose();
+      }
+    }
+  });
+}
+
+function buildCustomPropMesh(
+  prop: PlacedOfficeProp,
+  isSelected: boolean
+): THREE.Group {
+  const root = new THREE.Group();
+  root.position.set(prop.x, 0, prop.z);
+  root.rotation.y = prop.rotY;
+  root.userData.customPropId = prop.id;
+
+  const darkMetal = new THREE.MeshStandardMaterial({
+    color: '#172234',
+    roughness: 0.42,
+    metalness: 0.55,
+  });
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: prop.accentHex,
+    emissive: prop.accentHex,
+    emissiveIntensity: 1.0,
+    roughness: 0.2,
+  });
+
+  if (prop.type === 'holo_table') {
+    const pedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.58, 0.78, 20),
+      darkMetal
+    );
+    pedestal.position.y = 0.39;
+    pedestal.castShadow = true;
+    root.add(pedestal);
+
+    const disc = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.92, 0.88, 0.08, 28),
+      darkMetal
+    );
+    disc.position.y = 0.82;
+    disc.castShadow = true;
+    root.add(disc);
+
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.03, 10, 32), glowMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.88;
+    root.add(ring);
+
+    const holoCore = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.24, 0),
+      new THREE.MeshBasicMaterial({
+        color: prop.accentHex,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.85,
+      })
+    );
+    holoCore.position.y = 1.28;
+    root.add(holoCore);
+  } else if (prop.type === 'server_rack') {
+    const cabinet = new THREE.Mesh(
+      new THREE.BoxGeometry(0.84, 2.05, 0.8),
+      darkMetal
+    );
+    cabinet.position.y = 1.025;
+    cabinet.castShadow = true;
+    root.add(cabinet);
+
+    for (let i = 0; i < 5; i++) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.05, 0.04), glowMat);
+      strip.position.set(0, 0.42 + i * 0.32, 0.41);
+      root.add(strip);
+    }
+  } else if (prop.type === 'kanban_kiosk') {
+    const stand = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.14, 0.5), darkMetal);
+    stand.position.y = 0.07;
+    root.add(stand);
+
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.55, 0.08), darkMetal);
+    frame.position.y = 1.05;
+    frame.castShadow = true;
+    root.add(frame);
+
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.32, 1.38),
+      new THREE.MeshBasicMaterial({
+        color: prop.accentHex,
+        transparent: true,
+        opacity: 0.35,
+      })
+    );
+    screen.position.set(0, 1.05, 0.048);
+    root.add(screen);
+  } else if (prop.type === 'bio_pod') {
+    const pot = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.36, 0.28, 0.52, 16),
+      darkMetal
+    );
+    pot.position.y = 0.26;
+    pot.castShadow = true;
+    root.add(pot);
+
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.025, 8, 24), glowMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.52;
+    root.add(rim);
+
+    const foliage = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.46, 1),
+      new THREE.MeshStandardMaterial({
+        color: '#1F7A5A',
+        roughness: 0.72,
+      })
+    );
+    foliage.position.y = 0.96;
+    foliage.scale.set(1, 1.25, 1);
+    foliage.castShadow = true;
+    root.add(foliage);
+  } else if (prop.type === 'drone_dock') {
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.62, 0.72, 0.12, 24),
+      darkMetal
+    );
+    pad.position.y = 0.06;
+    root.add(pad);
+
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.03, 10, 28), glowMat);
+    halo.rotation.x = Math.PI / 2;
+    halo.position.y = 0.14;
+    root.add(halo);
+  } else {
+    // workstation_pod
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.06, 0.72), darkMetal);
+    desk.position.y = 0.74;
+    desk.castShadow = true;
+    root.add(desk);
+
+    for (const lx of [-0.66, 0.66]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.6), darkMetal);
+      leg.position.set(lx, 0.36, 0);
+      root.add(leg);
+    }
+
+    const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.42, 0.04), darkMetal);
+    monitor.position.set(0, 1.05, -0.18);
+    root.add(monitor);
+
+    const glowStrip = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.34, 0.02), glowMat);
+    glowStrip.position.set(0, 1.05, -0.155);
+    root.add(glowStrip);
+  }
+
+  if (isSelected) {
+    const selRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.68, 0.8, 32),
+      new THREE.MeshBasicMaterial({
+        color: '#38BDF8',
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+      })
+    );
+    selRing.rotation.x = -Math.PI / 2;
+    selRing.position.y = 0.032;
+    root.add(selRing);
+  }
+
+  root.traverse((child) => {
+    child.userData.customPropId = prop.id;
+  });
+
+  return root;
+}
+
 export function buildFuturisticOffice(scene: THREE.Scene): BuiltOfficeEnvironment {
   const group = new THREE.Group();
   group.name = 'AgenticCyberCommandOffice5Zone';
@@ -1057,6 +1250,30 @@ export function buildFuturisticOffice(scene: THREE.Scene): BuiltOfficeEnvironmen
   handoffOrb.visible = false;
   group.add(handoffOrb);
 
+  // Interactive Room Builder Layer (Custom Props + Snap Grid Overlay + Ghost Cursor)
+  const customPropsGroup = new THREE.Group();
+  customPropsGroup.name = 'CustomOfficePropsGroup';
+  group.add(customPropsGroup);
+
+  const buildGridHelper = new THREE.GridHelper(18, 36, '#38BDF8', '#1E3352');
+  buildGridHelper.position.set(0, 0.024, 0);
+  buildGridHelper.visible = false;
+  group.add(buildGridHelper);
+
+  const buildGhostRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.38, 0.5, 28),
+    new THREE.MeshBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+    })
+  );
+  buildGhostRing.rotation.x = -Math.PI / 2;
+  buildGhostRing.position.set(0, 0.036, 0);
+  buildGhostRing.visible = false;
+  group.add(buildGhostRing);
+
   scene.add(group);
 
   const setLighting = (preset: LightingPreset, targetScene: THREE.Scene) => {
@@ -1104,6 +1321,27 @@ export function buildFuturisticOffice(scene: THREE.Scene): BuiltOfficeEnvironmen
   const updateKanbanWall = (snapshot: KanbanWallSnapshot) => {
     drawKanbanWallCanvas(kanbanCanvas, snapshot);
     kanbanTex.needsUpdate = true;
+  };
+
+  const setBuildModeOverlay = (visible: boolean) => {
+    buildGridHelper.visible = visible;
+    if (!visible) {
+      buildGhostRing.visible = false;
+    }
+  };
+
+  const syncCustomProps = (
+    props: PlacedOfficeProp[],
+    selectedPropId: string | null
+  ) => {
+    while (customPropsGroup.children.length > 0) {
+      const child = customPropsGroup.children[0];
+      customPropsGroup.remove(child);
+      disposeObjectSubtree(child);
+    }
+    props.forEach((p) => {
+      customPropsGroup.add(buildCustomPropMesh(p, p.id === selectedPropId));
+    });
   };
 
   const updateDynamicEffects = (
@@ -1165,19 +1403,7 @@ export function buildFuturisticOffice(scene: THREE.Scene): BuiltOfficeEnvironmen
   };
 
   const dispose = () => {
-    group.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        obj.geometry?.dispose();
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (const m of mats) {
-          if (!m) continue;
-          for (const val of Object.values(m)) {
-            if (val instanceof THREE.Texture) val.dispose();
-          }
-          m.dispose();
-        }
-      }
-    });
+    disposeObjectSubtree(group);
     scene.remove(group);
     scene.remove(ambientLight);
     scene.remove(keyLight);
@@ -1186,6 +1412,8 @@ export function buildFuturisticOffice(scene: THREE.Scene): BuiltOfficeEnvironmen
 
   return {
     group,
+    customPropsGroup,
+    buildGhostRing,
     ambientLight,
     keyLight,
     fillLight,
@@ -1194,6 +1422,8 @@ export function buildFuturisticOffice(scene: THREE.Scene): BuiltOfficeEnvironmen
     zoneFloorRings,
     setLighting,
     updateKanbanWall,
+    setBuildModeOverlay,
+    syncCustomProps,
     updateDynamicEffects,
     dispose,
   };

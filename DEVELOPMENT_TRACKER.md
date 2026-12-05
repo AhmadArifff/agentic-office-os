@@ -2,7 +2,7 @@
 
 > **Single Source of Truth Progres Pembangunan**: Dokumen ini tersinkronisasi dengan [`.agents/session-state.json`](./.agents/session-state.json), [`DESIGN.md`](./DESIGN.md), [`SOURCES.md`](./SOURCES.md), dan [`.agents/knowledge/saas-agentic-office-blueprint.md`](./.agents/knowledge/saas-agentic-office-blueprint.md).
 > **Terakhir Diperbarui**: `2026-12-05`
-> **Posisi Saat Ini**: **Fase 3 (`P3-00`: 5-Zone Isometric Cyber-Command 3D Office Upgrade) SELESAI & TERVERIFIKASI** (5 zona berwarna + Strategy Command Podium + Live 3D Holographic Kanban Wall + jalur cahaya fiber-optic + QA `PASSED`/`FAILED` 3D badges + 2 drone kurir + kamera Isometric + preset `Cyber Ops`) -> Siap lanjut ke **`P3-01` (Interactive 3D Office Room Builder)**.
+> **Posisi Saat Ini**: **Fase 3 (`P3-00` 5-Zone Cyber-Command 3D Office + Visual QA PASS & `P3-01` Interactive 3D Office Room Builder) SELESAI & TERVERIFIKASI** -> Siap lanjut ke **`P3-02` (Modular Avatar & Loadout Customizer)**.
 > **GitHub Origin**: `https://github.com/AhmadArifff/agentic-office-os.git` (`main`).
 
 ---
@@ -14,7 +14,7 @@
 | **Fase 0** | **Spoke Scaffolding, Design System & Skema DB Dasar** | **DONE (Schema Local)** | 100% *(migrasi Supabase siap untuk tahap deploy)* | `supabase_audit.py` 0 temuan, `sql_audit.py` HIGH=0, `contrast-check.py` 12/12 PASS |
 | **Fase 1** | **Living 3D Office Prototype & Visual Gate (4 Hero VRM Agents)** | **DONE & APPROVED** | 100% | `tsc --noEmit` PASS, `next build` PASS, Playwright QA 0 error / 0 warning, User Approved Style 1 |
 | **Fase 2** | **Prisma Local Auth/DB + BYOK AES-256-GCM + Gemini OODA Engine + 24 Roster + Simulation HUD** | **DONE (Local Tier 0 PASS)** | 100% *(P2-01..P2-05B DONE; Playwright E2E on-demand)* | Prisma SQLite WAL + Auth + BYOK + Gemini OODA + SSE + 24 Roster + Simulation Command HUD lulus `tsc`/`next build`/`supabase_audit` (0 temuan) |
-| **Fase 3** | **5-Zone Isometric 3D Office Upgrade + Asset & Office Simulator Forge** | **IN PROGRESS** | 30% *(P3-00 DONE)* | Panggung 3D 5-zona + Dinding Kanban 3D + aliran data cahaya 60fps lulus `tsc`/`next build`; lanjut P3-01 Room Builder & P3-02 Avatar Customizer |
+| **Fase 3** | **5-Zone Isometric 3D Office Upgrade + Asset & Office Simulator Forge** | **IN PROGRESS** | 55% *(P3-00 & P3-01 DONE)* | Panggung 3D 5-zona + Kanban 3D + Playwright Visual QA 0 error + Room Builder (`0.5m` grid snap + optimistic lock) PASS; lanjut P3-02 |
 | **Fase 4** | **Supabase Production Cutover, Isolated Sandbox Workers, Metering/Billing & Hardening** | **PLANNED** | 0% | Cutover Prisma/Auth/Storage ke Supabase live (`getClaims()` + RLS), job sandbox terisolasi, kuota/billing aktif, Playwright E2E penuh |
 
 ---
@@ -91,8 +91,9 @@
   - Pasang **Live 3D Holographic Kanban Wall** (`BACKLOG | IN PROGRESS | QA TESTING | FINISHED`) di dinding belakang kanan yang redraw otomatis saat status `liveRuns` / `oodaStage` berubah.
   - Tambahkan 5 jalur aliran data cahaya antar-zona (*animated fiber-optic light streams* `CatmullRomCurve3` + packet orbs) yang menyala sesuai tahap OODA aktif + 2 drone kurir melayang.
   - Tambahkan kamera **Isometric 3/4** (`FOV 34°`) dan preset pencahayaan 3D **`Cyber Command`** (berdampingan dengan `Day Studio` & `Night Ops`) dengan `devicePixelRatio <= 2.0` & `.dispose()` penuh.
-- [ ] **P3-01 (Interactive 3D Office Room Builder)**:
-  - Mode edit tata letak kantor (*grid snapping*, rotasi, tambah/hapus properti 3D Draco `.glb` seperti meja hologram, rak server, tanaman, papan kanban) yang tersimpan ke `office_layouts.props_json` dengan *optimistic locking* (`version`).
+- [x] **P3-01 (Interactive 3D Office Room Builder)**:
+  - Bangun katalog 6 properti 3D (`src/data/office-props.ts`: `holo_table`, `server_rack`, `kanban_kiosk`, `bio_pod`, `drone_dock`, `workstation_pod`), grid snap `0.5m` + hover ghost cursor + raycasting klik pasang/pilih/putar 90°/hapus di `office-scene.ts` & `OfficeViewport3D.tsx`, serta toolbar `RoomBuilderBar.tsx`.
+  - Bangun API `GET/PATCH /api/office-layout` yang menyimpan ke `office_layouts.props_json` dengan *optimistic locking* (`WHERE workspaceId AND version = expectedVersion`, returning `409 Conflict` jika stale) + siaran SSE `layout_updated`.
 - [ ] **P3-02 (Modular Avatar & Loadout Customizer)**:
   - Edit nama agen, loadout skill (dari 82 katalog hub), ganti skin pack (`vrm_stylized` <-> `glb_semireal`), serta unggah avatar `.vrm`/`.glb` kustom ke Supabase Storage (`private-workspace-artifacts` / `public-avatar-packs`) via `createSignedUploadUrl` + **TUS Resumable Upload** untuk file >6 MB.
 - [ ] **P3-03 (Asset Generator Pipelines di Ruang Forge)**:

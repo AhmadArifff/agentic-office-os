@@ -25,6 +25,11 @@ import {
   LightingPreset,
   buildFuturisticOffice,
 } from '@/lib/office-scene';
+import {
+  FLOOR_BOUNDS,
+  PlacedOfficeProp,
+  snapToOfficeGrid,
+} from '@/data/office-props';
 
 export interface ActiveWalkCommand {
   agentId: string;
@@ -47,6 +52,11 @@ interface OfficeViewport3DProps {
   kanbanSnapshot: KanbanWallSnapshot;
   activeWalk: ActiveWalkCommand | null;
   onWalkComplete?: (agentId: string, seq: number) => void;
+  buildMode?: boolean;
+  placedProps?: PlacedOfficeProp[];
+  selectedPropId?: string | null;
+  onPlaceProp?: (x: number, z: number) => void;
+  onSelectProp?: (propId: string | null) => void;
 }
 
 interface ScreenBadge {
@@ -88,6 +98,11 @@ export function OfficeViewport3D({
   kanbanSnapshot,
   activeWalk,
   onWalkComplete,
+  buildMode = false,
+  placedProps = [],
+  selectedPropId = null,
+  onPlaceProp,
+  onSelectProp,
 }: OfficeViewport3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [loadedCount, setLoadedCount] = useState(0);
@@ -125,6 +140,15 @@ export function OfficeViewport3D({
 
   const reworkCountRef = useRef(reworkCount);
   reworkCountRef.current = reworkCount;
+
+  const buildModeRef = useRef(buildMode);
+  buildModeRef.current = buildMode;
+
+  const onPlacePropRef = useRef(onPlaceProp);
+  onPlacePropRef.current = onPlaceProp;
+
+  const onSelectPropRef = useRef(onSelectProp);
+  onSelectPropRef.current = onSelectProp;
 
   // 1. Mount Three.js WebGL Scene, Office Architecture, & Load 4 Smooth VRM Hero Avatars
   useEffect(() => {
@@ -267,13 +291,47 @@ export function OfficeViewport3D({
       );
     })();
 
-    // Precision click raycasting on VRM characters
+    // Precision click raycasting on VRM characters & Room Builder floor/props
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const hitPoint = new THREE.Vector3();
     let pointerDownPos = { x: 0, y: 0 };
 
     const handlePointerDown = (e: PointerEvent) => {
       pointerDownPos = { x: e.clientX, y: e.clientY };
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (!buildModeRef.current) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      if (raycaster.ray.intersectPlane(groundPlane, hitPoint)) {
+        const inside =
+          hitPoint.x >= FLOOR_BOUNDS.minX &&
+          hitPoint.x <= FLOOR_BOUNDS.maxX &&
+          hitPoint.z >= FLOOR_BOUNDS.minZ &&
+          hitPoint.z <= FLOOR_BOUNDS.maxZ;
+        if (inside) {
+          const sx = snapToOfficeGrid(
+            hitPoint.x,
+            FLOOR_BOUNDS.minX,
+            FLOOR_BOUNDS.maxX
+          );
+          const sz = snapToOfficeGrid(
+            hitPoint.z,
+            FLOOR_BOUNDS.minZ,
+            FLOOR_BOUNDS.maxZ
+          );
+          office.buildGhostRing.position.set(sx, 0.036, sz);
+          office.buildGhostRing.visible = true;
+          return;
+        }
+      }
+      office.buildGhostRing.visible = false;
     };
 
     const handlePointerUp = (e: PointerEvent) => {
@@ -285,6 +343,45 @@ export function OfficeViewport3D({
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
+
+      if (buildModeRef.current) {
+        const propHits = raycaster.intersectObjects(
+          office.customPropsGroup.children,
+          true
+        );
+        if (propHits.length > 0) {
+          let obj: THREE.Object3D | null = propHits[0].object;
+          while (obj) {
+            if (typeof obj.userData?.customPropId === 'string') {
+              onSelectPropRef.current?.(obj.userData.customPropId);
+              return;
+            }
+            obj = obj.parent;
+          }
+        }
+
+        if (raycaster.ray.intersectPlane(groundPlane, hitPoint)) {
+          const inside =
+            hitPoint.x >= FLOOR_BOUNDS.minX &&
+            hitPoint.x <= FLOOR_BOUNDS.maxX &&
+            hitPoint.z >= FLOOR_BOUNDS.minZ &&
+            hitPoint.z <= FLOOR_BOUNDS.maxZ;
+          if (inside) {
+            const sx = snapToOfficeGrid(
+              hitPoint.x,
+              FLOOR_BOUNDS.minX,
+              FLOOR_BOUNDS.maxX
+            );
+            const sz = snapToOfficeGrid(
+              hitPoint.z,
+              FLOOR_BOUNDS.minZ,
+              FLOOR_BOUNDS.maxZ
+            );
+            onPlacePropRef.current?.(sx, sz);
+          }
+        }
+        return;
+      }
 
       const pickTargets = Object.values(runtimeMap).map((rt) => rt.container);
       const hits = raycaster.intersectObjects(pickTargets, true);
@@ -301,6 +398,7 @@ export function OfficeViewport3D({
     };
 
     renderer.domElement.addEventListener('pointerdown', handlePointerDown);
+    renderer.domElement.addEventListener('pointermove', handlePointerMove);
     renderer.domElement.addEventListener('pointerup', handlePointerUp);
 
     // Responsive ResizeObserver
@@ -485,6 +583,7 @@ export function OfficeViewport3D({
       resizeObserver.disconnect();
       controls.removeEventListener('start', stopCameraGlide);
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
+      renderer.domElement.removeEventListener('pointermove', handlePointerMove);
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
       controls.dispose();
 
@@ -519,6 +618,19 @@ export function OfficeViewport3D({
       officeRef.current.updateKanbanWall(kanbanSnapshot);
     }
   }, [kanbanSnapshot]);
+
+  // 2C. Toggle Room Builder 0.5m Grid Overlay & Sync Custom Placed 3D Props
+  useEffect(() => {
+    if (officeRef.current) {
+      officeRef.current.setBuildModeOverlay(buildMode);
+    }
+  }, [buildMode]);
+
+  useEffect(() => {
+    if (officeRef.current) {
+      officeRef.current.syncCustomProps(placedProps, selectedPropId);
+    }
+  }, [placedProps, selectedPropId]);
 
   // 3. Smooth Camera Focus Transitions (Overview / Zone / Agent)
   useEffect(() => {
@@ -629,7 +741,11 @@ export function OfficeViewport3D({
     <div className="relative h-full w-full overflow-hidden bg-[#0B0F14]">
       <div
         ref={mountRef}
-        className="h-full w-full cursor-grab active:cursor-grabbing"
+        className={`h-full w-full ${
+          buildMode
+            ? 'cursor-crosshair'
+            : 'cursor-grab active:cursor-grabbing'
+        }`}
         aria-label="Interactive 3D Agentic Virtual Office"
       />
 
