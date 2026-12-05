@@ -120,8 +120,8 @@ export const ROOM_ZONES: Record<RoomZoneId, RoomZoneSpec> = {
 
 // Classic 3/4 Isometric Command Diorama view matching the Visual Anchor
 export const OVERVIEW_CAMERA = {
-  pos: [-14.2, 12.6, 14.8] as [number, number, number],
-  target: [0.4, 1.0, -0.2] as [number, number, number],
+  pos: [-16.4, 14.2, 16.8] as [number, number, number],
+  target: [0.3, 1.1, -0.3] as [number, number, number],
 };
 
 /**

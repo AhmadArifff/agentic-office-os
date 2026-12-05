@@ -738,8 +738,9 @@ export function buildFuturisticOffice(scene: THREE.Scene): BuiltOfficeEnvironmen
     // Angled floor signage plaque facing Isometric camera
     const labelTex = createZoneFloorLabelTexture(spec.label, spec.accentHex);
     const labelMat = new THREE.MeshBasicMaterial({ map: labelTex });
-    const labelMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.54), labelMat);
-    labelMesh.position.set(cx, 0.3, cz + zd / 2 - 0.12);
+    const labelMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.5), labelMat);
+    const labelOffsetX = zoneId === 'strategy' ? -1.4 : 0;
+    labelMesh.position.set(cx + labelOffsetX, 0.28, cz + zd / 2 - 0.14);
     labelMesh.rotation.x = -0.35;
     labelMesh.rotation.y = -0.25;
     group.add(labelMesh);
@@ -1062,15 +1063,15 @@ export function buildFuturisticOffice(scene: THREE.Scene): BuiltOfficeEnvironmen
     if (preset === 'cyber_command') {
       targetScene.background = new THREE.Color('#070C16');
       targetScene.fog = new THREE.Fog('#070C16', 28, 60);
-      floorMat.color.set('#19263A');
-      wallMat.color.set('#121C2D');
-      ambientLight.color.set('#93C5FD');
-      ambientLight.groundColor.set('#0F1827');
-      ambientLight.intensity = 1.25;
+      floorMat.color.set('#1F2F47');
+      wallMat.color.set('#162338');
+      ambientLight.color.set('#A5D1FF');
+      ambientLight.groundColor.set('#142034');
+      ambientLight.intensity = 1.48;
       keyLight.color.set('#FFF6EC');
-      keyLight.intensity = 2.05;
+      keyLight.intensity = 2.15;
       fillLight.color.set('#38BDF8');
-      fillLight.intensity = 0.95;
+      fillLight.intensity = 1.12;
     } else if (preset === 'studio_day') {
       targetScene.background = new THREE.Color('#1A2332');
       targetScene.fog = new THREE.Fog('#1A2332', 30, 62);

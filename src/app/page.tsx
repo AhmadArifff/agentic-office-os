@@ -982,26 +982,26 @@ export default function AgenticOfficePage() {
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0B0F14] text-[#ECF1F7]">
       {/* Matte Top Navigation Bar */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#253041] bg-[#121720] px-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[#38BDF8]/40 bg-[#18202C] font-mono text-xs font-bold text-[#38BDF8]">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[#253041] bg-[#121720] px-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#38BDF8]/40 bg-[#18202C] font-mono text-xs font-bold text-[#38BDF8]">
             AO
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold tracking-tight text-[#ECF1F7]">
+              <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-[#ECF1F7]">
                 Agentic Office OS
               </span>
-              <span className="hidden rounded border border-[#253041] bg-[#18202C] px-1.5 py-0.5 font-mono text-[10px] text-[#9AA8BC] sm:inline-block">
+              <span className="hidden max-w-[140px] truncate rounded border border-[#253041] bg-[#18202C] px-1.5 py-0.5 font-mono text-[10px] text-[#9AA8BC] xl:inline-block">
                 {authState.authenticated && authState.workspace
                   ? authState.workspace.name
                   : 'Mode Demo Lokal'}
               </span>
             </div>
-            <p className="hidden font-mono text-[10px] text-[#7A8A9F] md:block">
+            <p className="hidden truncate font-mono text-[10px] text-[#7A8A9F] xl:block">
               {authState.authenticated && authState.rosterStats
-                ? `${authState.rosterStats.activeOnFloor} Aktif / ${authState.rosterStats.totalRoles} Roster Prisma SQLite | BYOK Vault`
-                : '4 Hero VRM Agents Aktif | 24 Roles Blueprint | Prisma Lokal -> Supabase Deploy'}
+                ? `${authState.rosterStats.activeOnFloor}/${authState.rosterStats.totalRoles} Roster Prisma | BYOK Vault`
+                : '4 Hero VRM | 24 Roles | Prisma Lokal'}
             </p>
           </div>
         </div>
@@ -1009,50 +1009,50 @@ export default function AgenticOfficePage() {
         {/* 3-Mode Primary View Switcher */}
         <nav
           aria-label="Workspace View Switcher"
-          className="flex items-center gap-1 rounded-md border border-[#253041] bg-[#0B0F14] p-1"
+          className="flex shrink-0 items-center gap-1 rounded-md border border-[#253041] bg-[#0B0F14] p-1"
         >
           <button
             type="button"
             onClick={() => setActiveTab('office')}
-            className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded px-2.5 py-1.5 text-xs font-medium transition-colors ${
               activeTab === 'office'
                 ? 'bg-[#38BDF8] font-semibold text-[#0B0F14]'
                 : 'text-[#9AA8BC] hover:text-[#ECF1F7]'
             }`}
           >
-            <Boxes className="h-3.5 w-3.5" />
+            <Boxes className="h-3.5 w-3.5 shrink-0" />
             <span>Office 3D</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('mission')}
-            className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded px-2.5 py-1.5 text-xs font-medium transition-colors ${
               activeTab === 'mission'
                 ? 'bg-[#38BDF8] font-semibold text-[#0B0F14]'
                 : 'text-[#9AA8BC] hover:text-[#ECF1F7]'
             }`}
           >
-            <Compass className="h-3.5 w-3.5" />
+            <Compass className="h-3.5 w-3.5 shrink-0" />
             <span>Mission Control</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('forge')}
-            className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded px-2.5 py-1.5 text-xs font-medium transition-colors ${
               activeTab === 'forge'
                 ? 'bg-[#38BDF8] font-semibold text-[#0B0F14]'
                 : 'text-[#9AA8BC] hover:text-[#ECF1F7]'
             }`}
           >
-            <Sliders className="h-3.5 w-3.5" />
-            <span>Asset & Skin Forge</span>
+            <Sliders className="h-3.5 w-3.5 shrink-0" />
+            <span>Asset Forge</span>
           </button>
         </nav>
 
         {/* Right Controls: Layout Mode + BYOK Vault + Account + Lighting + OODA Trigger */}
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           {activeTab === 'office' && (
             <button
               type="button"
@@ -1062,17 +1062,17 @@ export default function AgenticOfficePage() {
                 )
               }
               title="Beralih antara Simulation Command Dashboard dan Studio Mode"
-              className="hidden items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-2.5 py-1.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#38BDF8] hover:text-[#ECF1F7] lg:flex"
+              className="hidden items-center gap-1.5 whitespace-nowrap rounded-md border border-[#253041] bg-[#18202C] px-2.5 py-1.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#38BDF8] hover:text-[#ECF1F7] lg:flex"
             >
               {officeLayoutMode === 'command' ? (
                 <>
-                  <PanelRight className="h-3.5 w-3.5 text-[#38BDF8]" />
-                  <span>Studio Mode</span>
+                  <PanelRight className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />
+                  <span>Studio</span>
                 </>
               ) : (
                 <>
-                  <LayoutDashboard className="h-3.5 w-3.5 text-[#38BDF8]" />
-                  <span>Command HUD</span>
+                  <LayoutDashboard className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />
+                  <span>Command</span>
                 </>
               )}
             </button>
@@ -1082,9 +1082,9 @@ export default function AgenticOfficePage() {
             type="button"
             onClick={() => setVaultModalOpen(true)}
             title="Pengaturan Kunci Provider (BYOK AES-256-GCM)"
-            className="flex items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-2.5 py-1.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#38BDF8] hover:text-[#ECF1F7]"
+            className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[#253041] bg-[#18202C] px-2.5 py-1.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#38BDF8] hover:text-[#ECF1F7]"
           >
-            <KeyRound className="h-3.5 w-3.5 text-[#38BDF8]" />
+            <KeyRound className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />
             <span className="hidden xl:inline">BYOK</span>
             {authState.providerKeys.some((k) => k.provider === 'gemini') && (
               <span
@@ -1099,19 +1099,19 @@ export default function AgenticOfficePage() {
               type="button"
               onClick={handleLogout}
               title={`Keluar dari ${authState.user.email}`}
-              className="flex items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-2.5 py-1.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#F43F5E] hover:text-[#ECF1F7]"
+              className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[#253041] bg-[#18202C] px-2.5 py-1.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#F43F5E] hover:text-[#ECF1F7]"
             >
-              <span className="hidden max-w-[96px] truncate xl:inline">
+              <span className="hidden max-w-[84px] truncate 2xl:inline">
                 {authState.user.displayName}
               </span>
-              <LogOut className="h-3.5 w-3.5 text-[#9AA8BC]" />
+              <LogOut className="h-3.5 w-3.5 shrink-0 text-[#9AA8BC]" />
             </button>
           ) : (
             <Link
               href="/login"
-              className="flex items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-2.5 py-1.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#38BDF8] hover:text-[#ECF1F7]"
+              className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[#253041] bg-[#18202C] px-2.5 py-1.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#38BDF8] hover:text-[#ECF1F7]"
             >
-              <LogIn className="h-3.5 w-3.5 text-[#38BDF8]" />
+              <LogIn className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />
               <span className="hidden lg:inline">Masuk</span>
             </Link>
           )}
@@ -1128,22 +1128,22 @@ export default function AgenticOfficePage() {
               )
             }
             title="Ganti pencahayaan 3D (Cyber Command / Day Studio / Night Ops)"
-            className="flex items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-2.5 py-1.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#38BDF8] hover:text-[#ECF1F7]"
+            className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[#253041] bg-[#18202C] px-2.5 py-1.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#38BDF8] hover:text-[#ECF1F7]"
           >
             {lightingPreset === 'cyber_command' ? (
               <>
-                <Sparkles className="h-3.5 w-3.5 text-[#38BDF8]" />
-                <span className="hidden lg:inline">Cyber Ops</span>
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />
+                <span className="hidden xl:inline">Cyber</span>
               </>
             ) : lightingPreset === 'studio_day' ? (
               <>
-                <Sun className="h-3.5 w-3.5 text-[#F59E0B]" />
-                <span className="hidden lg:inline">Day Studio</span>
+                <Sun className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]" />
+                <span className="hidden xl:inline">Day</span>
               </>
             ) : (
               <>
-                <Moon className="h-3.5 w-3.5 text-[#9AA8BC]" />
-                <span className="hidden lg:inline">Night Ops</span>
+                <Moon className="h-3.5 w-3.5 shrink-0 text-[#9AA8BC]" />
+                <span className="hidden xl:inline">Night</span>
               </>
             )}
           </button>
@@ -1153,14 +1153,14 @@ export default function AgenticOfficePage() {
               type="button"
               disabled={liveOodaBusy}
               onClick={handleResetDemo}
-              className="flex items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-3 py-1.5 text-xs font-medium text-[#ECF1F7] hover:border-[#F43F5E] disabled:opacity-60"
+              className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[#253041] bg-[#18202C] px-3 py-1.5 text-xs font-medium text-[#ECF1F7] hover:border-[#F43F5E] disabled:opacity-60"
             >
               {liveOodaBusy ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#38BDF8]" />
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#38BDF8]" />
               ) : (
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" />
               )}
-              <span>{liveOodaBusy ? 'Menjalankan...' : 'Reset'}</span>
+              <span>{liveOodaBusy ? 'Proses...' : 'Reset'}</span>
             </button>
           ) : (
             <button
@@ -1170,12 +1170,12 @@ export default function AgenticOfficePage() {
                   ? void startLiveGeminiOodaRun(activePrompt)
                   : startOodaDemoFlow()
               }
-              className="flex items-center gap-1.5 rounded-md bg-[#38BDF8] px-3 py-1.5 text-xs font-semibold text-[#0B0F14] transition-opacity hover:opacity-90"
+              className="flex items-center gap-1.5 whitespace-nowrap rounded-md bg-[#38BDF8] px-3 py-1.5 text-xs font-semibold text-[#0B0F14] transition-opacity hover:opacity-90"
             >
               {authState.authenticated && hasGeminiByok ? (
-                <Sparkles className="h-3.5 w-3.5" />
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
               ) : (
-                <Play className="h-3.5 w-3.5" />
+                <Play className="h-3.5 w-3.5 shrink-0" />
               )}
               <span>
                 {authState.authenticated && hasGeminiByok
