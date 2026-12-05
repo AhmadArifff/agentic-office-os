@@ -13,4 +13,4 @@ prisma/*.db-*
 *.db-journal
 *.db-wal
 *.db-shm
-storage/
+/storage/

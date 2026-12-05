@@ -37,12 +37,13 @@
     "2026-12-04: antislop (Mode 1 DURING), antislop-ui, antislop-human (contrast-check.py 5/5 PASS), threejs-animation, database-architect (sql_audit.py HIGH=0), supabase (supabase_audit.py 0 findings)",
     "2026-12-04: goal-tracker, rules/32-visual-first-engineering (Visual Anchor simulation-command-dashboard-goal.jpg locked via Opsi A), antislop-human (contrast-check.py 12/12 PASS for 5-zone Cyber Command palette on #121720 & #18202C)",
     "2026-12-05: backend, database-architect, supabase, defensive-security-review (Dual-Stage Local Prisma SQLite WAL -> Deploy Supabase approved by user; P2-01 & P2-02 active)",
-    "2026-12-05: frontend, backend, 3d-configurator-simulator, defensive-security-review, antislop, qa (P3-02 Modular Avatar & Loadout Customizer: displayName, skinPack vrm_stylized <-> glb_semireal, HUB_SKILL_CATALOG, glTF magic-byte upload & orphan cleanup)"
+    "2026-12-05: frontend, backend, 3d-configurator-simulator, defensive-security-review, antislop, qa (P3-02 Modular Avatar & Loadout Customizer: displayName, skinPack vrm_stylized <-> glb_semireal, HUB_SKILL_CATALOG, glTF magic-byte upload & orphan cleanup)",
+    "2026-12-05: pixelfx, logo-design, archify, stack-diagram, backend, frontend, defensive-security-review (P3-03 Asset Forge Generators: procedural PixelFX PNG+Aseprite JSON, audited vector Logo SVG, Gemini BYOK A-Pose turnaround, & Architecture SVG/Mermaid)"
   ],
   "active_subtask": {
-    "id": "T-06D",
-    "task": "Fase 3C (P3-03..P3-04): Asset Forge Generators (pixelfx/logo-design/Gemini) + Storage Orphan Cleanup",
-    "owner_role": "frontend-engineer",
+    "id": "T-06E",
+    "task": "Fase 3D (P3-04): Storage Orphan Cleanup Worker & Verification Queue (lokal + siap cutover pgmq Supabase)",
+    "owner_role": "backend-engineer",
     "status": "pending",
     "rework_iteration_count": 0
   },
@@ -119,8 +120,15 @@
     },
     {
       "id": "T-06D",
-      "task": "Fase 3C (P3-03..P3-04): Asset Forge Generators (pixelfx/logo-design/Gemini) + Storage Orphan Cleanup",
+      "task": "Fase 3C (P3-03): Asset Forge Generators di Ruang Forge (PixelFX PNG+JSON, Logo SVG Audit, Gemini BYOK A-Pose Turnaround, Architecture SVG/Mermaid, & Forge Artifact Vault)",
       "owner_role": "frontend-engineer",
+      "status": "done",
+      "rework_iteration_count": 0
+    },
+    {
+      "id": "T-06E",
+      "task": "Fase 3D (P3-04): Storage Orphan Cleanup Worker & Verification Queue (lokal + siap cutover pgmq Supabase)",
+      "owner_role": "backend-engineer",
       "status": "pending",
       "rework_iteration_count": 0
     },
@@ -171,12 +179,12 @@
     }
   ],
   "open_questions": [
-    "P3-02 (Modular Avatar & Loadout Customizer) selesai & siap di-review/push ke GitHub! Lanjut ke P3-03 (Asset Forge Generators)?"
+    "P3-03 (4 Asset Forge Generators) selesai & siap commit/push ke GitHub! Lanjut ke P3-04 (Storage Orphan Cleanup Worker)?"
   ],
   "last_reviewer_verdict": {
     "role": "qa-engineer",
     "result": "approved",
-    "note": "P3-02 Modular Avatar & Loadout Customizer lulus verifikasi: tsc --noEmit PASS, next build PASS (18 routes), supabase_audit.py 0 findings (45 src files), verify_p302.mjs PASS (34 hub skills, max 10 clamp, glTF magic-byte & path-containment + orphan cleanup), 0 em dash."
+    "note": "P3-03 Asset Forge Generators lulus verifikasi: tsc --noEmit PASS, next build PASS (18 routes), supabase_audit.py 0 findings (52 src files), verify_p303.mjs PASS (PixelFX determinism 5 preset, Logo SVG audit 4 template, Arch Diagram, PNG header & SVG XSS storage guards), 0 em dash."
   },
   "git_autopush_enabled": false,
   "database": "prisma_sqlite_local_to_supabase_deploy",

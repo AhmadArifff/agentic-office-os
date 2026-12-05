@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Save,
   Sliders,
+  Sparkles,
   UserCog,
 } from 'lucide-react';
 import { FULL_24_ROSTER, HERO_AGENTS, SkinPackId } from '@/data/roster';
@@ -22,6 +23,7 @@ import {
   MAX_EQUIPPED_SKILLS_PER_AGENT,
 } from '@/data/hub-skills';
 import type { WorkspaceRosterItem } from '@/components/command/AgentStatusRail';
+import { ForgeGeneratorsWorkspace } from '@/components/ForgeGeneratorsWorkspace';
 
 interface AssetForgePanelProps {
   activeSkinPack: SkinPackId;
@@ -33,6 +35,10 @@ interface AssetForgePanelProps {
   customVrmaLabel: string | null;
   onJumpToOffice: () => void;
   authenticated?: boolean;
+  hasGeminiByok?: boolean;
+  workspaceName?: string;
+  activeFloorCount?: number;
+  onOpenVaultModal?: () => void;
   rosterItems?: WorkspaceRosterItem[];
   onSaveAgentLoadout?: (payload: {
     roleId: string;
@@ -69,9 +75,16 @@ export function AssetForgePanel({
   customVrmaLabel,
   onJumpToOffice,
   authenticated = false,
+  hasGeminiByok = false,
+  workspaceName = 'Mode Demo Lokal',
+  activeFloorCount = 4,
+  onOpenVaultModal,
   rosterItems = [],
   onSaveAgentLoadout,
 }: AssetForgePanelProps) {
+  const [forgeSubTab, setForgeSubTab] = useState<'customizer' | 'generators'>(
+    'customizer'
+  );
   const effectiveRoster = useMemo<WorkspaceRosterItem[]>(() => {
     if (rosterItems.length > 0) return rosterItems;
     return FULL_24_ROSTER.map((r) => ({
@@ -174,29 +187,74 @@ export function AssetForgePanel({
   return (
     <div className="h-full overflow-y-auto bg-[#0B0F14] p-6 text-[#ECF1F7]">
       <div className="mx-auto max-w-6xl space-y-6">
-        {/* Header */}
+        {/* Header + Sub-Mode Switcher */}
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#253041] pb-4">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-wider text-[#38BDF8]">
-              Asset &amp; Skin Forge // P3-02 Modular Avatar &amp; Loadout Customizer
+              Asset &amp; Skin Forge // P3-02 &amp; P3-03 Studio
             </p>
             <h1 className="mt-1 text-xl font-semibold tracking-tight text-[#ECF1F7]">
-              Kustomisasi Karakter, Skin Style 1/2 &amp; Loadout Skill (24 Agen)
+              {forgeSubTab === 'customizer'
+                ? 'Kustomisasi Karakter, Skin Style 1/2 & Loadout Skill (24 Agen)'
+                : 'Generator Aset: PixelFX VFX, Logo SVG, A-Pose 3D & Stack Diagram'}
             </h1>
             <p className="mt-1 text-sm text-[#9AA8BC]">
-              Edit nama, pilih kombinasi skill hub, ganti Style 1 (.vrm) ke Style 2 (.glb),
-              atau unggah berkas avatar kustom persisten ke workspace Anda.
+              {forgeSubTab === 'customizer'
+                ? 'Edit nama, pilih kombinasi skill hub, ganti Style 1 (.vrm) ke Style 2 (.glb), atau unggah avatar kustom persisten.'
+                : 'Produksi sprite VFX, logo vektor teraudit, lembar konsep A-Pose Gemini BYOK (TRELLIS/Hunyuan3D), & diagram arsitektur.'}
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={onJumpToOffice}
-            className="rounded-md bg-[#38BDF8] px-4 py-2 text-xs font-semibold text-[#0B0F14] transition-opacity hover:opacity-90"
-          >
-            Lihat Hasil di Office 3D
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 rounded-md border border-[#253041] bg-[#121720] p-1">
+              <button
+                type="button"
+                onClick={() => setForgeSubTab('customizer')}
+                className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+                  forgeSubTab === 'customizer'
+                    ? 'bg-[#38BDF8] font-semibold text-[#0B0F14]'
+                    : 'text-[#9AA8BC] hover:text-[#ECF1F7]'
+                }`}
+              >
+                <UserCog className="h-3.5 w-3.5" />
+                <span>Avatar &amp; Loadout</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setForgeSubTab('generators')}
+                className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+                  forgeSubTab === 'generators'
+                    ? 'bg-[#38BDF8] font-semibold text-[#0B0F14]'
+                    : 'text-[#9AA8BC] hover:text-[#ECF1F7]'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Asset Generators</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={onJumpToOffice}
+              className="rounded-md border border-[#38BDF8]/50 bg-[#18202C] px-4 py-2 text-xs font-semibold text-[#38BDF8] transition-colors hover:bg-[#38BDF8] hover:text-[#0B0F14]"
+            >
+              Lihat Hasil di Office 3D
+            </button>
+          </div>
         </div>
+
+        {forgeSubTab === 'generators' ? (
+          <ForgeGeneratorsWorkspace
+            authenticated={authenticated}
+            hasGeminiByok={hasGeminiByok}
+            workspaceName={workspaceName}
+            activeFloorCount={activeFloorCount}
+            activeSkinPack={activeSkinPack}
+            rosterItems={effectiveRoster}
+            onOpenVaultModal={onOpenVaultModal}
+          />
+        ) : (
+          <>
 
         {/* Global Workspace Skin Pack Switcher */}
         <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -622,6 +680,8 @@ export function AssetForgePanel({
             </ul>
           </div>
         </section>
+          </>
+        )}
       </div>
     </div>
   );

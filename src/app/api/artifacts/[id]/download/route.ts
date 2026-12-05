@@ -38,20 +38,31 @@ export async function GET(
     );
 
     const safeName = artifact.originalFilename.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const allowInline =
-      wantsInline && artifact.mimeType === 'model/gltf-binary';
+    const inlineAllowedTypes = new Set([
+      'model/gltf-binary',
+      'image/png',
+      'image/svg+xml',
+    ]);
+    const allowInline = wantsInline && inlineAllowedTypes.has(artifact.mimeType);
+
+    const headers: Record<string, string> = {
+      'Content-Type':
+        artifact.mimeType === 'model/gltf-binary' || artifact.mimeType === 'image/png'
+          ? artifact.mimeType
+          : `${artifact.mimeType}; charset=utf-8`,
+      'Content-Disposition': `${allowInline ? 'inline' : 'attachment'}; filename="${safeName}"`,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+    };
+
+    if (artifact.mimeType === 'image/svg+xml') {
+      headers['Content-Security-Policy'] =
+        "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+    }
 
     return new NextResponse(new Uint8Array(fileBuffer), {
       status: 200,
-      headers: {
-        'Content-Type':
-          artifact.mimeType === 'model/gltf-binary'
-            ? 'model/gltf-binary'
-            : `${artifact.mimeType}; charset=utf-8`,
-        'Content-Disposition': `${allowInline ? 'inline' : 'attachment'}; filename="${safeName}"`,
-        'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'private, no-store',
-      },
+      headers,
     });
   } catch (err) {
     console.error('[artifacts/download] failed:', err instanceof Error ? err.message : 'unknown');

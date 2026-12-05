@@ -1995,6 +1995,10 @@ export default function AgenticOfficePage() {
               customVrmaLabel={customVrmaLabel}
               onJumpToOffice={() => setActiveTab('office')}
               authenticated={authState.authenticated}
+              hasGeminiByok={hasGeminiByok}
+              workspaceName={authState.workspace?.name ?? 'Mode Demo Lokal'}
+              activeFloorCount={activeFloorCount}
+              onOpenVaultModal={() => setVaultModalOpen(true)}
               rosterItems={rosterItems}
               onSaveAgentLoadout={handleSaveAgentLoadout}
             />
