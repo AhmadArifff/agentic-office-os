@@ -51,7 +51,7 @@ export async function GET() {
       avatarStoragePath: row.avatarStoragePath,
       equippedSkills,
       isActiveOnFloor: row.isActiveOnFloor,
-      zone: meta?.zone ?? 'build_lab',
+      zone: meta?.zone ?? 'code_dev',
       summary: meta?.summary ?? row.roleId,
       updatedAt: row.updatedAt.toISOString(),
     };

@@ -21,6 +21,7 @@ import {
 import { HumanoidAgentAnimator } from '@/lib/vrm-animator';
 import {
   BuiltOfficeEnvironment,
+  KanbanWallSnapshot,
   LightingPreset,
   buildFuturisticOffice,
 } from '@/lib/office-scene';
@@ -41,6 +42,9 @@ interface OfficeViewport3DProps {
   customVrmaUrl: string | null;
   cameraFocus: { kind: 'overview' | 'zone' | 'agent'; id: string; seq: number };
   lightingPreset: LightingPreset;
+  oodaStage: string;
+  reworkCount: number;
+  kanbanSnapshot: KanbanWallSnapshot;
   activeWalk: ActiveWalkCommand | null;
   onWalkComplete?: (agentId: string, seq: number) => void;
 }
@@ -79,6 +83,9 @@ export function OfficeViewport3D({
   customVrmaUrl,
   cameraFocus,
   lightingPreset,
+  oodaStage,
+  reworkCount,
+  kanbanSnapshot,
   activeWalk,
   onWalkComplete,
 }: OfficeViewport3DProps) {
@@ -113,6 +120,12 @@ export function OfficeViewport3D({
   const onWalkCompleteRef = useRef(onWalkComplete);
   onWalkCompleteRef.current = onWalkComplete;
 
+  const oodaStageRef = useRef(oodaStage);
+  oodaStageRef.current = oodaStage;
+
+  const reworkCountRef = useRef(reworkCount);
+  reworkCountRef.current = reworkCount;
+
   // 1. Mount Three.js WebGL Scene, Office Architecture, & Load 4 Smooth VRM Hero Avatars
   useEffect(() => {
     const container = mountRef.current;
@@ -129,7 +142,7 @@ export function OfficeViewport3D({
     const width = container.clientWidth || 960;
     const height = container.clientHeight || 640;
 
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 120);
     camera.position.set(...OVERVIEW_CAMERA.pos);
 
     const renderer = new THREE.WebGLRenderer({
@@ -150,8 +163,8 @@ export function OfficeViewport3D({
     controls.target.set(...OVERVIEW_CAMERA.target);
     controls.enableDamping = true;
     controls.dampingFactor = 0.065;
-    controls.minDistance = 2.4;
-    controls.maxDistance = 24;
+    controls.minDistance = 2.8;
+    controls.maxDistance = 30;
     controls.maxPolarAngle = Math.PI / 2 - 0.05;
     controls.minPolarAngle = 0.2;
     controls.update();
@@ -316,8 +329,13 @@ export function OfficeViewport3D({
       lastTimeMs = nowMs;
       elapsed += dt;
 
-      // Subtle central OODA core ring rotation
-      office.corePillarRing.rotation.z = elapsed * (reducedMotion ? 0.08 : 0.45);
+      // Animate 5-zone fiber-optic data streams, courier drones, Strategy podium & QA badges
+      office.updateDynamicEffects(
+        elapsed,
+        oodaStageRef.current,
+        reworkCountRef.current,
+        reducedMotion
+      );
 
       // Smooth damped camera glide when switching room / focusing character
       if (camGoalRef.current.active) {
@@ -488,12 +506,19 @@ export function OfficeViewport3D({
     };
   }, []);
 
-  // 2. Sync Day Studio / Night Ops lighting preset
+  // 2. Sync Cyber Command / Day Studio / Night Ops lighting preset
   useEffect(() => {
     if (officeRef.current && sceneRef.current) {
       officeRef.current.setLighting(lightingPreset, sceneRef.current);
     }
   }, [lightingPreset]);
+
+  // 2B. Redraw Live 3D Holographic Kanban Wall whenever tasks/stage change
+  useEffect(() => {
+    if (officeRef.current) {
+      officeRef.current.updateKanbanWall(kanbanSnapshot);
+    }
+  }, [kanbanSnapshot]);
 
   // 3. Smooth Camera Focus Transitions (Overview / Zone / Agent)
   useEffect(() => {

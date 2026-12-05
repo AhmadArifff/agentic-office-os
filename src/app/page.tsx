@@ -50,7 +50,7 @@ import {
 } from '@/components/command/AgentStatusRail';
 import { SimulationBottomDock } from '@/components/command/SimulationBottomDock';
 import { TelemetryRightRail } from '@/components/command/TelemetryRightRail';
-import type { LightingPreset } from '@/lib/office-scene';
+import type { KanbanWallSnapshot, LightingPreset } from '@/lib/office-scene';
 import type { SerializedOodaRun } from '@/lib/ooda/engine';
 
 interface AuthMeState {
@@ -115,7 +115,7 @@ export default function AgenticOfficePage() {
   const [agentStates, setAgentStates] =
     useState<Record<string, AgentAnimState>>(INITIAL_STATES);
   const [lightingPreset, setLightingPreset] =
-    useState<LightingPreset>('studio_day');
+    useState<LightingPreset>('cyber_command');
   const [activeSkinPack, setActiveSkinPack] =
     useState<SkinPackId>('vrm_stylized');
   const [customAvatarUrls, setCustomAvatarUrls] = useState<
@@ -167,6 +167,54 @@ export default function AgenticOfficePage() {
     () => authState.providerKeys.some((k) => k.provider === 'gemini'),
     [authState.providerKeys]
   );
+
+  const kanbanSnapshot = useMemo<KanbanWallSnapshot>(() => {
+    if (liveRuns.length > 0) {
+      const backlogTitles: string[] = [];
+      const inProgressTitles: string[] = [];
+      const qaTestingTitles: string[] = [];
+      const finishedTitles: string[] = [];
+
+      liveRuns.slice(0, 12).forEach((run) => {
+        const title = run.tasks[0]?.title ?? run.goalPrompt;
+        const stage = run.oodaStage;
+        if (stage === 'completed') finishedTitles.push(title);
+        else if (stage === 'decide' || stage === 'act' || stage === 'awaiting_approval') {
+          qaTestingTitles.push(title);
+        } else if (stage === 'orient' || stage === 'halted') {
+          inProgressTitles.push(title);
+        } else {
+          backlogTitles.push(title);
+        }
+      });
+
+      return {
+        oodaStage,
+        reworkCount,
+        backlogTitles,
+        inProgressTitles,
+        qaTestingTitles,
+        finishedTitles,
+      };
+    }
+
+    // Reflective demo Kanban cards synced to current simulated OODA stage
+    const stage = oodaStage.toLowerCase();
+    return {
+      oodaStage,
+      reworkCount,
+      backlogTitles: stage === 'observe' ? [activePrompt] : ['Siapkan Roster 24 Agen'],
+      inProgressTitles: stage === 'orient' ? [activePrompt] : [],
+      qaTestingTitles:
+        stage === 'decide' || stage === 'act' || stage === 'awaiting_approval'
+          ? [activePrompt]
+          : [],
+      finishedTitles:
+        stage === 'completed'
+          ? [activePrompt, 'Fase 1 Visual Gate VRM']
+          : ['Fase 1 Visual Gate VRM', 'Fase 2 BYOK AES-256-GCM'],
+    };
+  }, [activePrompt, liveRuns, oodaStage, reworkCount]);
 
   const loadWorkspaceRoster = useCallback(async () => {
     try {
@@ -420,19 +468,18 @@ export default function AgenticOfficePage() {
       const waypoints: [number, number, number][] =
         agentId === 'raka'
           ? [
-              [-2.2, 0, 2.5],
-              [-1.4, 0, 0.1],
-              [1.8, 0, 0.1],
-              [2.6, 0, 2.5],
+              [-1.4, 0, 1.1],
+              [0.8, 0, 0.3],
+              [3.1, 0, -1.0],
             ]
           : agentId === 'bima'
             ? [
-                [2.2, 0, 2.2],
-                [1.8, 0, 0.1],
-                [2.5, 0, -2.0],
+                [3.1, 0, -1.2],
+                [1.8, 0, -2.5],
+                [0.4, 0, -3.2],
               ]
             : [
-                [0, 0, 0.1],
+                [-2.2, 0, -1.6],
                 hero.standPosition,
               ];
 
@@ -489,10 +536,10 @@ export default function AgenticOfficePage() {
         bima: 'IDLE',
         arga: 'IDLE',
       });
-      setCameraFocus((prev) => ({ kind: 'zone', id: 'lobby', seq: prev.seq + 1 }));
+      setCameraFocus((prev) => ({ kind: 'zone', id: 'strategy', seq: prev.seq + 1 }));
       pushLog('Aria', `Observe: Menerima brief "${promptText}". Menugaskan Raka.`, 'info');
 
-      // Step 2: Raka types Supabase migration & Storage RLS at Build Lab
+      // Step 2: Raka types Prisma/Supabase migration & BYOK code at Code & Development
       timersRef.current.push(
         window.setTimeout(() => {
           setOodaStage('orient');
@@ -505,18 +552,18 @@ export default function AgenticOfficePage() {
           });
           setCameraFocus((prev) => ({
             kind: 'zone',
-            id: 'build_lab',
+            id: 'code_dev',
             seq: prev.seq + 1,
           }));
           pushLog(
             'Raka',
-            'Orient/Build: Menulis Private Bucket RLS (INSERT+SELECT+UPDATE) & indeks Keyset.',
+            'Orient/Build: Menulis migrasi SQL, API tervalidasi, & penyimpanan artefak privat.',
             'build'
           );
         }, 2600)
       );
 
-      // Step 3: Raka stands up & physically walks handoff orb across corridor to Bima (QA Vault)
+      // Step 3: Raka stands up & physically walks handoff orb across corridor to Bima (QA)
       timersRef.current.push(
         window.setTimeout(() => {
           setOodaStage('decide');
@@ -529,10 +576,9 @@ export default function AgenticOfficePage() {
           setActiveWalk({
             agentId: 'raka',
             waypoints: [
-              [-2.2, 0, 2.4],
-              [-1.1, 0, 0.1],
-              [1.8, 0, 0.1],
-              [2.6, 0, 2.5],
+              [-1.4, 0, 1.1],
+              [0.8, 0, 0.3],
+              [3.1, 0, -1.0],
             ],
             endFacingY: Math.PI * 0.4,
             carryOrb: true,
@@ -540,31 +586,31 @@ export default function AgenticOfficePage() {
           });
           pushLog(
             'Raka',
-            'Handoff Builder -> QA: Berjalan mengantar artefak SQL ke Bima (No Self-Review).',
+            'Handoff Builder -> QA: Berjalan mengantar artefak ke Bima (No Self-Review).',
             'build'
           );
         }, 5800)
       );
 
-      // Step 4: Bima inspects independently in QA Vault, then hands off to Arga in Glass Boardroom
+      // Step 4: Bima inspects independently in Quality Assurance zone
       timersRef.current.push(
         window.setTimeout(() => {
           setSelectedAgentId('bima');
           setAgentStates((prev) => ({ ...prev, bima: 'REVIEWING', raka: 'WORKING' }));
           setCameraFocus((prev) => ({
             kind: 'zone',
-            id: 'qa_vault',
+            id: 'quality_assurance',
             seq: prev.seq + 1,
           }));
           pushLog(
             'Bima',
-            'QA Audit PASS: supabase_audit.py 0 temuan, RLS upsert lengkap, bebas SQLi/IDOR.',
+            'QA Audit PASSED: supabase_audit.py 0 temuan, isolasi storage aman, bebas SQLi/IDOR.',
             'qa'
           );
         }, 10500)
       );
 
-      // Step 5: Arga raises hand at Glass Boardroom requesting Founder Sign-off
+      // Step 5: Arga raises hand at Strategy & Management requesting Founder Sign-off
       timersRef.current.push(
         window.setTimeout(() => {
           setOodaStage('act');
@@ -576,7 +622,7 @@ export default function AgenticOfficePage() {
           }));
           setCameraFocus((prev) => ({
             kind: 'zone',
-            id: 'boardroom',
+            id: 'strategy',
             seq: prev.seq + 1,
           }));
           setPendingApproval(true);
@@ -609,7 +655,7 @@ export default function AgenticOfficePage() {
         bima: 'IDLE',
         arga: 'IDLE',
       });
-      setCameraFocus((prev) => ({ kind: 'zone', id: 'lobby', seq: prev.seq + 1 }));
+      setCameraFocus((prev) => ({ kind: 'zone', id: 'strategy', seq: prev.seq + 1 }));
       pushLog(
         'Aria',
         `OODA Nyata (Gemini BYOK): Memproses brief "${promptText}"...`,
@@ -623,7 +669,7 @@ export default function AgenticOfficePage() {
           setSelectedAgentId('raka');
           setCameraFocus((prev) => ({
             kind: 'zone',
-            id: 'build_lab',
+            id: 'code_dev',
             seq: prev.seq + 1,
           }));
         }, 1800)
@@ -636,10 +682,9 @@ export default function AgenticOfficePage() {
           setActiveWalk({
             agentId: 'raka',
             waypoints: [
-              [-2.2, 0, 2.4],
-              [-1.1, 0, 0.1],
-              [1.8, 0, 0.1],
-              [2.6, 0, 2.5],
+              [-1.4, 0, 1.1],
+              [0.8, 0, 0.3],
+              [3.1, 0, -1.0],
             ],
             endFacingY: Math.PI * 0.4,
             carryOrb: true,
@@ -698,7 +743,7 @@ export default function AgenticOfficePage() {
         });
         setCameraFocus((prev) => ({
           kind: 'zone',
-          id: 'boardroom',
+          id: 'strategy',
           seq: prev.seq + 1,
         }));
         setPendingApproval(true);
@@ -773,7 +818,7 @@ export default function AgenticOfficePage() {
       });
       setCameraFocus((prev) => ({
         kind: 'zone',
-        id: 'build_lab',
+        id: 'code_dev',
         seq: prev.seq + 1,
       }));
       try {
@@ -845,14 +890,14 @@ export default function AgenticOfficePage() {
     });
     setCameraFocus((prev) => ({
       kind: 'zone',
-      id: 'build_lab',
+      id: 'code_dev',
       seq: prev.seq + 1,
     }));
     pushLog(
       'Arga',
       nextCount >= 3
         ? 'Circuit Breaker 3/3 aktif! Loop dihentikan otomatis untuk klarifikasi Founder.'
-        : `Revisi diminta (${nextCount}/3). Raka kembali memperbaiki artefak di Build Lab.`,
+        : `Revisi diminta (${nextCount}/3). Raka kembali memperbaiki artefak di Code & Development.`,
       'alert'
     );
     setSimRunning(false);
@@ -1075,20 +1120,29 @@ export default function AgenticOfficePage() {
             type="button"
             onClick={() =>
               setLightingPreset((p) =>
-                p === 'studio_day' ? 'night_ops' : 'studio_day'
+                p === 'cyber_command'
+                  ? 'studio_day'
+                  : p === 'studio_day'
+                    ? 'night_ops'
+                    : 'cyber_command'
               )
             }
-            title="Ganti pencahayaan ruang 3D"
+            title="Ganti pencahayaan 3D (Cyber Command / Day Studio / Night Ops)"
             className="flex items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-2.5 py-1.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#38BDF8] hover:text-[#ECF1F7]"
           >
-            {lightingPreset === 'studio_day' ? (
+            {lightingPreset === 'cyber_command' ? (
+              <>
+                <Sparkles className="h-3.5 w-3.5 text-[#38BDF8]" />
+                <span className="hidden lg:inline">Cyber Ops</span>
+              </>
+            ) : lightingPreset === 'studio_day' ? (
               <>
                 <Sun className="h-3.5 w-3.5 text-[#F59E0B]" />
                 <span className="hidden lg:inline">Day Studio</span>
               </>
             ) : (
               <>
-                <Moon className="h-3.5 w-3.5 text-[#38BDF8]" />
+                <Moon className="h-3.5 w-3.5 text-[#9AA8BC]" />
                 <span className="hidden lg:inline">Night Ops</span>
               </>
             )}
@@ -1170,6 +1224,9 @@ export default function AgenticOfficePage() {
               customVrmaUrl={customVrmaUrl}
               cameraFocus={cameraFocus}
               lightingPreset={lightingPreset}
+              oodaStage={oodaStage}
+              reworkCount={reworkCount}
+              kanbanSnapshot={kanbanSnapshot}
               activeWalk={activeWalk}
               onWalkComplete={handleWalkComplete}
             />
@@ -1182,7 +1239,7 @@ export default function AgenticOfficePage() {
                   onClick={() => handleFocusZone('overview')}
                   className="rounded px-2.5 py-1 text-xs font-medium text-[#CBD5E1] transition-colors hover:bg-[#18202C] hover:text-[#ECF1F7]"
                 >
-                  Overview
+                  Isometric
                 </button>
                 {(Object.keys(ROOM_ZONES) as RoomZoneId[]).map((zId) => {
                   const zone = ROOM_ZONES[zId];

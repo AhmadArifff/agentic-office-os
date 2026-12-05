@@ -1,7 +1,16 @@
 import * as THREE from 'three';
 import { ROOM_ZONES, RoomZoneId } from '@/data/roster';
 
-export type LightingPreset = 'studio_day' | 'night_ops';
+export type LightingPreset = 'cyber_command' | 'studio_day' | 'night_ops';
+
+export interface KanbanWallSnapshot {
+  oodaStage: string;
+  reworkCount: number;
+  backlogTitles: string[];
+  inProgressTitles: string[];
+  qaTestingTitles: string[];
+  finishedTitles: string[];
+}
 
 export interface BuiltOfficeEnvironment {
   group: THREE.Group;
@@ -12,25 +21,126 @@ export interface BuiltOfficeEnvironment {
   handoffOrb: THREE.Mesh;
   zoneFloorRings: Record<RoomZoneId, THREE.Mesh>;
   setLighting: (preset: LightingPreset, scene: THREE.Scene) => void;
+  updateKanbanWall: (snapshot: KanbanWallSnapshot) => void;
+  updateDynamicEffects: (
+    elapsed: number,
+    activeStage: string,
+    reworkCount: number,
+    reducedMotion: boolean
+  ) => void;
   dispose: () => void;
 }
 
-function createMonitorTexture(title: string, accentHex: string, lines: string[]): THREE.CanvasTexture {
+function createFloorGridTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#101826';
+    ctx.fillRect(0, 0, 512, 512);
+
+    ctx.strokeStyle = '#1B293F';
+    ctx.lineWidth = 2;
+    for (let i = 0; i <= 512; i += 64) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i, 512);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i);
+      ctx.lineTo(512, i);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#263B59';
+    for (let x = 0; x <= 512; x += 64) {
+      for (let y = 0; y <= 512; y += 64) {
+        ctx.fillRect(x - 2, y - 2, 4, 4);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6, 5);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createSkylineBackdropTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 384;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createLinearGradient(0, 0, 0, 384);
+    grad.addColorStop(0, '#070D19');
+    grad.addColorStop(0.6, '#0C172A');
+    grad.addColorStop(1, '#12243F');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1024, 384);
+
+    // Subtle futuristic skyline silhouettes + sparse lit windows
+    const buildings = [
+      [18, 120, 68],
+      [96, 80, 56],
+      [164, 148, 82],
+      [258, 62, 74],
+      [346, 134, 62],
+      [422, 92, 88],
+      [524, 152, 66],
+      [602, 70, 84],
+      [698, 122, 76],
+      [788, 88, 92],
+      [892, 138, 72],
+      [974, 102, 48],
+    ];
+
+    buildings.forEach(([bx, topY, bw], idx) => {
+      ctx.fillStyle = idx % 2 === 0 ? '#0B1322' : '#0E1A2E';
+      ctx.fillRect(bx, topY, bw, 384 - topY);
+      ctx.strokeStyle = '#1E3352';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx, topY, bw, 384 - topY);
+
+      for (let wy = topY + 14; wy < 368; wy += 16) {
+        for (let wx = bx + 8; wx < bx + bw - 10; wx += 14) {
+          if ((wx * 7 + wy * 13 + idx * 19) % 5 === 0) {
+            ctx.fillStyle = (wx + wy) % 3 === 0 ? '#38BDF8' : '#60A5FA';
+            ctx.globalAlpha = 0.45;
+            ctx.fillRect(wx, wy, 6, 4);
+            ctx.globalAlpha = 1;
+          }
+        }
+      }
+    });
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createMonitorTexture(
+  title: string,
+  accentHex: string,
+  lines: string[]
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#0D131D';
+    ctx.fillStyle = '#0A101B';
     ctx.fillRect(0, 0, 512, 256);
 
-    ctx.fillStyle = '#151E2C';
+    ctx.fillStyle = '#141E2F';
     ctx.fillRect(0, 0, 512, 34);
 
     ctx.fillStyle = accentHex;
-    ctx.fillRect(0, 32, 512, 2);
+    ctx.fillRect(0, 32, 512, 3);
 
-    ctx.fillStyle = '#E8EEF5';
+    ctx.fillStyle = '#ECF1F7';
     ctx.font = 'bold 16px monospace';
     ctx.fillText(title, 16, 22);
 
@@ -40,11 +150,10 @@ function createMonitorTexture(title: string, accentHex: string, lines: string[])
       ctx.fillText(line, 18, 66 + idx * 28);
     });
 
-    // Subtle status bar chart at bottom right
     for (let i = 0; i < 6; i++) {
-      const h = 18 + ((i * 19 + title.length * 7) % 44);
-      ctx.fillStyle = i === 4 ? accentHex : '#25354B';
-      ctx.fillRect(340 + i * 24, 232 - h, 14, h);
+      const h = 20 + ((i * 19 + title.length * 7) % 44);
+      ctx.fillStyle = i === 4 ? accentHex : '#22334D';
+      ctx.fillRect(344 + i * 24, 232 - h, 14, h);
     }
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -52,32 +161,244 @@ function createMonitorTexture(title: string, accentHex: string, lines: string[])
   return tex;
 }
 
-function createZoneSignTexture(label: string, subtitle: string, accentHex: string): THREE.CanvasTexture {
+function createHoloCodeWallTexture(
+  title: string,
+  accentHex: string,
+  codeLines: string[]
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
+  canvas.width = 768;
+  canvas.height = 384;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#111824';
-    ctx.fillRect(0, 0, 512, 128);
-    ctx.strokeStyle = '#2A374C';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, 508, 124);
+    ctx.fillStyle = 'rgba(10, 18, 32, 0.88)';
+    ctx.fillRect(0, 0, 768, 384);
 
-    ctx.fillStyle = accentHex;
-    ctx.fillRect(18, 22, 8, 84);
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, 760, 376);
+
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.fillRect(6, 6, 756, 44);
 
     ctx.fillStyle = '#ECF1F7';
-    ctx.font = 'bold 30px sans-serif';
-    ctx.fillText(label.toUpperCase(), 42, 62);
+    ctx.font = 'bold 20px monospace';
+    ctx.fillText(title, 22, 35);
 
-    ctx.fillStyle = '#9AA8BC';
-    ctx.font = '20px monospace';
-    ctx.fillText(subtitle, 42, 98);
+    ctx.font = '16px monospace';
+    codeLines.forEach((line, idx) => {
+      ctx.fillStyle = idx % 3 === 0 ? accentHex : '#CBD5E1';
+      ctx.fillText(line, 24, 84 + idx * 32);
+    });
+
+    // Subtle telemetry graph on right third
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    const pts = [280, 240, 260, 195, 215, 165, 185, 140];
+    pts.forEach((py, i) => {
+      const px = 500 + i * 34;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function createZoneFloorLabelTexture(
+  label: string,
+  accentHex: string
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#0D1524';
+    ctx.fillRect(0, 0, 512, 96);
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, 506, 90);
+
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(14, 16, 10, 64);
+
+    ctx.fillStyle = '#ECF1F7';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.fillText(label.toUpperCase(), 38, 60);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createStatusHoloBadgeTexture(
+  text: string,
+  accentHex: string,
+  bgHex: string
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 80;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, 256, 80);
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, 250, 74);
+
+    ctx.fillStyle = '#ECF1F7';
+    ctx.font = 'bold 34px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(text, 128, 52);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createDroneFaceTexture(accentHex: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#0B1320';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(6, 6, 116, 116);
+
+    // Friendly geometric visor eyes + smile
+    ctx.fillStyle = accentHex;
+    ctx.beginPath();
+    ctx.arc(42, 52, 10, 0, Math.PI * 2);
+    ctx.arc(86, 52, 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(64, 72, 18, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function drawKanbanWallCanvas(
+  canvas: HTMLCanvasElement,
+  snapshot: KanbanWallSnapshot
+): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const W = canvas.width;
+  const H = canvas.height;
+
+  ctx.fillStyle = '#0A1220';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = '#38BDF8';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(3, 3, W - 6, H - 6);
+
+  // Header strip
+  ctx.fillStyle = '#111D31';
+  ctx.fillRect(6, 6, W - 12, 54);
+  ctx.fillStyle = '#ECF1F7';
+  ctx.font = 'bold 22px monospace';
+  ctx.fillText('LIVE 3D KANBAN BOARD // OODA TASK FLOW', 24, 41);
+
+  ctx.fillStyle = '#38BDF8';
+  ctx.font = 'bold 18px monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText(
+    `STAGE: ${snapshot.oodaStage.toUpperCase()} | REWORK ${snapshot.reworkCount}/3`,
+    W - 24,
+    40
+  );
+  ctx.textAlign = 'left';
+
+  const columns: Array<{
+    title: string;
+    accent: string;
+    items: string[];
+  }> = [
+    {
+      title: 'BACKLOG',
+      accent: '#38BDF8',
+      items: snapshot.backlogTitles,
+    },
+    {
+      title: 'IN PROGRESS',
+      accent: '#F59E0B',
+      items: snapshot.inProgressTitles,
+    },
+    {
+      title: 'QA TESTING',
+      accent: '#C084FC',
+      items: snapshot.qaTestingTitles,
+    },
+    {
+      title: 'FINISHED',
+      accent: '#10B981',
+      items: snapshot.finishedTitles,
+    },
+  ];
+
+  const colW = (W - 60) / 4;
+  columns.forEach((col, cIdx) => {
+    const x = 18 + cIdx * (colW + 8);
+    const y = 74;
+    const colH = H - 92;
+
+    ctx.fillStyle = '#101A2C';
+    ctx.fillRect(x, y, colW, colH);
+    ctx.strokeStyle = `${col.accent}88`;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, colW, colH);
+
+    // Column Header
+    ctx.fillStyle = col.accent;
+    ctx.fillRect(x, y, colW, 38);
+    ctx.fillStyle = '#090F1A';
+    ctx.font = 'bold 18px monospace';
+    ctx.fillText(`${col.title} (${col.items.length})`, x + 12, y + 25);
+
+    // Task Cards
+    const cards = col.items.slice(0, 4);
+    if (cards.length === 0) {
+      ctx.fillStyle = '#53657E';
+      ctx.font = '14px monospace';
+      ctx.fillText('Menunggu tugas...', x + 14, y + 76);
+    } else {
+      cards.forEach((title, idx) => {
+        const cy = y + 50 + idx * 88;
+        ctx.fillStyle = '#17243A';
+        ctx.fillRect(x + 10, cy, colW - 20, 76);
+        ctx.fillStyle = col.accent;
+        ctx.fillRect(x + 10, cy, 5, 76);
+
+        ctx.fillStyle = '#ECF1F7';
+        ctx.font = 'bold 14px sans-serif';
+        const line1 = title.slice(0, 24);
+        const line2 = title.length > 24 ? `${title.slice(24, 46)}...` : '';
+        ctx.fillText(line1, x + 22, cy + 28);
+        if (line2) {
+          ctx.fillStyle = '#9AA8BC';
+          ctx.font = '13px sans-serif';
+          ctx.fillText(line2, x + 22, cy + 52);
+        }
+      });
+    }
+  });
 }
 
 function buildWorkstation(
@@ -93,27 +414,21 @@ function buildWorkstation(
   station.rotation.y = rotY;
 
   const deskTopMat = new THREE.MeshStandardMaterial({
-    color: '#202938',
-    roughness: 0.42,
-    metalness: 0.18,
-  });
-  const warmWoodAccent = new THREE.MeshStandardMaterial({
-    color: '#8C6A4A',
-    roughness: 0.65,
-    metalness: 0.05,
+    color: '#192436',
+    roughness: 0.38,
+    metalness: 0.28,
   });
   const frameMat = new THREE.MeshStandardMaterial({
-    color: '#121822',
+    color: '#101723',
     roughness: 0.35,
     metalness: 0.72,
   });
   const chairFabricMat = new THREE.MeshStandardMaterial({
-    color: '#1A2230',
+    color: '#162030',
     roughness: 0.85,
     metalness: 0.08,
   });
 
-  // Desk top positioned in front of seated character (+Z local direction from chair)
   const deskGroup = new THREE.Group();
   deskGroup.position.set(0, 0, 0.78);
 
@@ -123,15 +438,19 @@ function buildWorkstation(
   top.receiveShadow = true;
   deskGroup.add(top);
 
-  // Architectural oak edge inlay along front lip
+  const stripMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    emissive: accentHex,
+    emissiveIntensity: 0.95,
+    roughness: 0.25,
+  });
   const frontLip = new THREE.Mesh(
-    new THREE.BoxGeometry(2.15, 0.062, 0.06),
-    warmWoodAccent
+    new THREE.BoxGeometry(2.15, 0.025, 0.03),
+    stripMat
   );
-  frontLip.position.set(0, 0.74, -0.42);
+  frontLip.position.set(0, 0.74, -0.43);
   deskGroup.add(frontLip);
 
-  // Brushed aluminum legs
   for (const lx of [-0.94, 0.94]) {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.72), frameMat);
     leg.position.set(lx, 0.36, 0);
@@ -139,13 +458,12 @@ function buildWorkstation(
     deskGroup.add(leg);
   }
 
-  // Dual slim architectural monitors
   const screenTex = createMonitorTexture(zoneTitle, accentHex, screenLines);
   const screenMat = new THREE.MeshStandardMaterial({
     map: screenTex,
     emissive: new THREE.Color('#FFFFFF'),
     emissiveMap: screenTex,
-    emissiveIntensity: 0.42,
+    emissiveIntensity: 0.52,
     roughness: 0.2,
     metalness: 0.1,
   });
@@ -166,49 +484,58 @@ function buildWorkstation(
     display.position.z = 0.017;
     mon.add(display);
 
-    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.24, 12), frameMat);
+    const stand = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.025, 0.035, 0.24, 10),
+      frameMat
+    );
     stand.position.set(0, -0.24, -0.02);
     mon.add(stand);
 
     deskGroup.add(mon);
   }
 
-  // Compact mechanical keyboard + mouse pad
   const kb = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.02, 0.16), frameMat);
   kb.position.set(0, 0.78, -0.18);
   deskGroup.add(kb);
 
-  // Subtle architectural zone strip on desk rear
-  const stripMat = new THREE.MeshStandardMaterial({
-    color: accentHex,
-    emissive: accentHex,
-    emissiveIntensity: 0.85,
-    roughness: 0.3,
-  });
-  const strip = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.018, 0.02), stripMat);
-  strip.position.set(0, 0.75, 0.43);
-  deskGroup.add(strip);
+  const rearStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(1.9, 0.018, 0.02),
+    stripMat
+  );
+  rearStrip.position.set(0, 0.75, 0.43);
+  deskGroup.add(rearStrip);
 
   station.add(deskGroup);
 
-  // Ergonomic task chair centered at character desk seat (0, 0, 0)
   const chair = new THREE.Group();
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.07, 0.5), chairFabricMat);
+  const seat = new THREE.Mesh(
+    new THREE.BoxGeometry(0.52, 0.07, 0.5),
+    chairFabricMat
+  );
   seat.position.set(0, 0.44, -0.04);
   seat.castShadow = true;
   chair.add(seat);
 
-  const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.56, 0.06), chairFabricMat);
+  const backrest = new THREE.Mesh(
+    new THREE.BoxGeometry(0.48, 0.56, 0.06),
+    chairFabricMat
+  );
   backrest.position.set(0, 0.76, -0.28);
   backrest.rotation.x = -0.1;
   backrest.castShadow = true;
   chair.add(backrest);
 
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.38, 12), frameMat);
+  const stem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.035, 0.045, 0.38, 10),
+    frameMat
+  );
   stem.position.set(0, 0.22, -0.04);
   chair.add(stem);
 
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 0.04, 16), frameMat);
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.3, 0.04, 14),
+    frameMat
+  );
   base.position.set(0, 0.03, -0.04);
   chair.add(base);
 
@@ -216,21 +543,77 @@ function buildWorkstation(
   return station;
 }
 
+function buildCourierDrone(accentHex: string): THREE.Group {
+  const drone = new THREE.Group();
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: '#1E2A3C',
+    roughness: 0.35,
+    metalness: 0.55,
+  });
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    emissive: accentHex,
+    emissiveIntensity: 1.1,
+    roughness: 0.2,
+  });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.34, 0.42), bodyMat);
+  body.castShadow = true;
+  drone.add(body);
+
+  const faceTex = createDroneFaceTexture(accentHex);
+  const faceMat = new THREE.MeshBasicMaterial({ map: faceTex });
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.26), faceMat);
+  face.position.set(0, 0, 0.215);
+  drone.add(face);
+
+  // 4 corner quad-rotor rings
+  for (const [rx, rz] of [
+    [-0.3, -0.26],
+    [0.3, -0.26],
+    [-0.3, 0.26],
+    [0.3, 0.26],
+  ]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.03, 0.04), bodyMat);
+    arm.position.set(rx * 0.65, 0.14, rz * 0.65);
+    drone.add(arm);
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.12, 0.015, 8, 18),
+      glowMat
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(rx, 0.17, rz);
+    drone.add(ring);
+  }
+
+  return drone;
+}
+
+interface DataConduitRuntime {
+  id: string;
+  curve: THREE.CatmullRomCurve3;
+  tubeMat: THREE.MeshBasicMaterial;
+  pulses: THREE.Mesh[];
+  speed: number;
+}
+
 export function buildFuturisticOffice(scene: THREE.Scene): BuiltOfficeEnvironment {
   const group = new THREE.Group();
-  group.name = 'AgenticFuturisticOffice';
+  group.name = 'AgenticCyberCommandOffice5Zone';
 
-  // 1. Studio Lighting Rig
-  const ambientLight = new THREE.HemisphereLight('#E2EEFF', '#1E293B', 1.15);
+  // 1. Studio & Cyber Lighting Rig
+  const ambientLight = new THREE.HemisphereLight('#C7E2FF', '#121B2B', 1.2);
   scene.add(ambientLight);
 
-  const keyLight = new THREE.DirectionalLight('#FFF8EE', 2.0);
-  keyLight.position.set(8, 15, 10);
+  const keyLight = new THREE.DirectionalLight('#FFF6EC', 1.9);
+  keyLight.position.set(-10, 17, 12);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
   keyLight.shadow.camera.near = 1;
-  keyLight.shadow.camera.far = 42;
-  const d = 12.5;
+  keyLight.shadow.camera.far = 48;
+  const d = 14.5;
   keyLight.shadow.camera.left = -d;
   keyLight.shadow.camera.right = d;
   keyLight.shadow.camera.top = d;
@@ -238,228 +621,434 @@ export function buildFuturisticOffice(scene: THREE.Scene): BuiltOfficeEnvironmen
   keyLight.shadow.bias = -0.0004;
   scene.add(keyLight);
 
-  const fillLight = new THREE.DirectionalLight('#8CC8FF', 0.65);
-  fillLight.position.set(-10, 8, -8);
+  const fillLight = new THREE.DirectionalLight('#38BDF8', 0.85);
+  fillLight.position.set(12, 9, -10);
   scene.add(fillLight);
 
-  // 2. Architectural Floor Slab & Corridor Channels (Day/Night adaptive materials)
+  // 2. Architectural Tech Floor Slab (19.6 x 15.6) + Perimeter Neon Rim
+  const floorTex = createFloorGridTexture();
   const floorMat = new THREE.MeshStandardMaterial({
-    color: '#2B3545',
-    roughness: 0.72,
-    metalness: 0.1,
+    map: floorTex,
+    color: '#1C283B',
+    roughness: 0.64,
+    metalness: 0.22,
   });
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(17.6, 0.24, 13.6), floorMat);
-  floor.position.set(0, -0.12, 0);
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(19.6, 0.28, 15.6), floorMat);
+  floor.position.set(0, -0.14, 0);
   floor.receiveShadow = true;
   group.add(floor);
 
   const trimMat = new THREE.MeshStandardMaterial({
-    color: '#253143',
-    roughness: 0.5,
-    metalness: 0.45,
+    color: '#1B273A',
+    roughness: 0.45,
+    metalness: 0.55,
   });
 
-  // Recessed central cross corridor paths (walking lanes between all 4 zones)
-  const corridorMat = new THREE.MeshStandardMaterial({
-    color: '#1F2938',
-    roughness: 0.65,
-    metalness: 0.15,
+  // 3. Two Corner Panoramic Glass Walls + Futuristic Skyline Backdrop (Visible in Isometric View)
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: '#152033',
+    roughness: 0.62,
+    metalness: 0.25,
   });
-  const corridorX = new THREE.Mesh(new THREE.PlaneGeometry(16.2, 2.2), corridorMat);
-  corridorX.rotation.x = -Math.PI / 2;
-  corridorX.position.set(0, 0.004, 0.1);
-  corridorX.receiveShadow = true;
-  group.add(corridorX);
-
-  const corridorZ = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 12.4), corridorMat);
-  corridorZ.rotation.x = -Math.PI / 2;
-  corridorZ.position.set(0, 0.004, 0.1);
-  corridorZ.receiveShadow = true;
-  group.add(corridorZ);
-
-  // 3. Four Architectural Room Zones with Floor Pads, Glass Partitions & Signage
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: '#93C5FD',
+  const skylineTex = createSkylineBackdropTexture();
+  const skylineMat = new THREE.MeshBasicMaterial({
+    map: skylineTex,
     transparent: true,
-    opacity: 0.14,
-    roughness: 0.1,
-    metalness: 0.05,
-    transmission: 0.15,
+    opacity: 0.9,
   });
 
+  // Back-Left Wall (z = -7.65)
+  const backBaseWall = new THREE.Mesh(
+    new THREE.BoxGeometry(19.6, 0.85, 0.24),
+    wallMat
+  );
+  backBaseWall.position.set(0, 0.425, -7.65);
+  group.add(backBaseWall);
+
+  const backWindow = new THREE.Mesh(new THREE.PlaneGeometry(19.2, 4.4), skylineMat);
+  backWindow.position.set(0, 3.0, -7.52);
+  group.add(backWindow);
+
+  // Back-Right Wall (x = +9.65)
+  const rightBaseWall = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.85, 15.6),
+    wallMat
+  );
+  rightBaseWall.position.set(9.65, 0.425, 0);
+  group.add(rightBaseWall);
+
+  const rightWindow = new THREE.Mesh(
+    new THREE.PlaneGeometry(15.2, 4.4),
+    skylineMat
+  );
+  rightWindow.rotation.y = -Math.PI / 2;
+  rightWindow.position.set(9.52, 3.0, 0);
+  group.add(rightWindow);
+
+  // Structural corner pillars & glass mullions
+  for (const px of [-9.65, -3.2, 3.2, 9.65]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.24, 5.2, 0.24), trimMat);
+    col.position.set(px, 2.6, -7.65);
+    group.add(col);
+  }
+  for (const pz of [-2.4, 2.8, 7.65]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.24, 5.2, 0.24), trimMat);
+    col.position.set(9.65, 2.6, pz);
+    group.add(col);
+  }
+
+  // 4. Five Color-Coded Departmental Zones with Circuit Perimeter Borders & Floor Labels
   const zoneFloorRings = {} as Record<RoomZoneId, THREE.Mesh>;
 
   (Object.keys(ROOM_ZONES) as RoomZoneId[]).forEach((zoneId) => {
     const spec = ROOM_ZONES[zoneId];
     const [cx, , cz] = spec.center;
+    const [zw, zd] = spec.size;
 
-    // Subtle zone carpet mat
-    const rugMat = new THREE.MeshStandardMaterial({
-      color: '#1C2533',
-      roughness: 0.9,
-      metalness: 0.02,
+    const padMat = new THREE.MeshStandardMaterial({
+      color: '#111B2B',
+      roughness: 0.78,
+      metalness: 0.14,
     });
-    const rug = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 4.8), rugMat);
-    rug.rotation.x = -Math.PI / 2;
-    rug.position.set(cx, 0.006, cz);
-    rug.receiveShadow = true;
-    group.add(rug);
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(zw, zd), padMat);
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.set(cx, 0.008, cz);
+    pad.receiveShadow = true;
+    group.add(pad);
 
-    // Subtle zone border indicator
-    const ringGeo = new THREE.RingGeometry(2.45, 2.52, 48);
-    const ringMat = new THREE.MeshBasicMaterial({
+    // 4 crisp neon perimeter strips framing each zone
+    const borderMat = new THREE.MeshBasicMaterial({
       color: spec.accentHex,
       transparent: true,
-      opacity: 0.22,
-      side: THREE.DoubleSide,
+      opacity: 0.78,
     });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(cx, 0.012, cz);
-    group.add(ring);
-    zoneFloorRings[zoneId] = ring;
+    const t = 0.06;
+    const h = 0.016;
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(zw, h, t), borderMat);
+    topBar.position.set(cx, 0.016, cz - zd / 2);
+    const botBar = new THREE.Mesh(new THREE.BoxGeometry(zw, h, t), borderMat);
+    botBar.position.set(cx, 0.016, cz + zd / 2);
+    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(t, h, zd), borderMat);
+    leftBar.position.set(cx - zw / 2, 0.016, cz);
+    const rightBar = new THREE.Mesh(new THREE.BoxGeometry(t, h, zd), borderMat);
+    rightBar.position.set(cx + zw / 2, 0.016, cz);
+    group.add(topBar, botBar, leftBar, rightBar);
+    zoneFloorRings[zoneId] = botBar;
 
-    // Architectural signage plaque mounted on back wall of each zone
-    const signTex = createZoneSignTexture(spec.label, spec.tierLabel, spec.accentHex);
-    const signMat = new THREE.MeshStandardMaterial({
-      map: signTex,
-      roughness: 0.35,
-      metalness: 0.2,
-    });
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), signMat);
-    const isBackRow = cz < 0;
-    sign.position.set(cx, 2.55, isBackRow ? -6.48 : 6.48);
-    sign.rotation.y = isBackRow ? 0 : Math.PI;
-    group.add(sign);
+    // Angled floor signage plaque facing Isometric camera
+    const labelTex = createZoneFloorLabelTexture(spec.label, spec.accentHex);
+    const labelMat = new THREE.MeshBasicMaterial({ map: labelTex });
+    const labelMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.54), labelMat);
+    labelMesh.position.set(cx, 0.3, cz + zd / 2 - 0.12);
+    labelMesh.rotation.x = -0.35;
+    labelMesh.rotation.y = -0.25;
+    group.add(labelMesh);
   });
 
-  // Back & side architectural low-profile walls + frosted glass wing dividers
-  const wallMat = new THREE.MeshStandardMaterial({
-    color: '#232D3D',
-    roughness: 0.68,
-    metalness: 0.14,
-  });
-
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(17.6, 3.2, 0.22), wallMat);
-  backWall.position.set(0, 1.6, -6.68);
-  backWall.receiveShadow = true;
-  group.add(backWall);
-
-  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.2, 13.6), wallMat);
-  leftWall.position.set(-8.68, 1.6, 0);
-  leftWall.receiveShadow = true;
-  group.add(leftWall);
-
-  const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.2, 13.6), wallMat);
-  rightWall.position.set(8.68, 1.6, 0);
-  rightWall.receiveShadow = true;
-  group.add(rightWall);
-
-  // Glass partitions separating front/back wings while leaving wide central atrium open
-  for (const gx of [-5.2, 5.2]) {
-    const glassPane = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.35, 0.06), glassMat);
-    glassPane.position.set(gx, 1.2, 0.1);
-    group.add(glassPane);
-
-    const mullionTop = new THREE.Mesh(new THREE.BoxGeometry(5.68, 0.08, 0.1), trimMat);
-    mullionTop.position.set(gx, 2.4, 0.1);
-    group.add(mullionTop);
-  }
-
-  // 4. Four Hero Agent Workstations
-  group.add(
-    buildWorkstation(-4.6, -3.2, 0, 'COMMAND LOBBY // ARIA', '#38BDF8', [
-      '> triage-router: ACTIVE',
-      '  OODA Loop: Observe -> Act',
-      '  Active Squad: 4 Hero Agents',
-      '  Roster Capacity: 24 Roles',
-    ])
+  // 5. Strategy & Management Holographic Command Podium + Floating Code Wall Screens
+  const podiumBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.38, 1.56, 0.16, 40),
+    trimMat
   );
-  group.add(
-    buildWorkstation(-4.6, 3.45, Math.PI, 'BUILD LAB // RAKA', '#F59E0B', [
-      '> supabase_audit.py: 0 TRAPS',
-      '  Private Bucket RLS: LOCKED',
-      '  Keyset SQL Index: READY',
-      '  No Self-Review: ENFORCED',
-    ])
-  );
-  group.add(
-    buildWorkstation(4.6, 3.45, Math.PI, 'QA VAULT // BIMA', '#10B981', [
-      '> playwright E2E: PASS',
-      '  Boundary & Concurrency: OK',
-      '  WCAG AA Contrast: >= 4.5:1',
-      '  Independent Review: SIGNED',
-    ])
-  );
-  group.add(
-    buildWorkstation(4.6, -3.2, 0, 'BOARDROOM // ARGA', '#F43F5E', [
-      '> tech-critic: PRE-MORTEM',
-      '  Circuit Breaker: 0 / 3',
-      '  Delivery Gate: 4/4 BLOCKS',
-      '  Founder Approval: STANDBY',
-    ])
-  );
-
-  // 5. Central Atrium OODA Hub Pedestal
-  const hubBase = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.05, 0.24, 32), trimMat);
-  hubBase.position.set(0, 0.12, 0.1);
-  hubBase.castShadow = true;
-  hubBase.receiveShadow = true;
-  group.add(hubBase);
+  podiumBase.position.set(-5.6, 0.08, -4.0);
+  podiumBase.receiveShadow = true;
+  group.add(podiumBase);
 
   const corePillarRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.68, 0.025, 16, 48),
+    new THREE.TorusGeometry(1.42, 0.04, 16, 48),
     new THREE.MeshStandardMaterial({
       color: '#38BDF8',
       emissive: '#38BDF8',
-      emissiveIntensity: 0.9,
+      emissiveIntensity: 1.3,
       roughness: 0.2,
     })
   );
   corePillarRing.rotation.x = Math.PI / 2;
-  corePillarRing.position.set(0, 0.3, 0.1);
+  corePillarRing.position.set(-5.6, 0.18, -4.0);
   group.add(corePillarRing);
 
-  // Architectural server cabinet in Build Lab corner
-  const rack = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.2, 0.8), trimMat);
-  rack.position.set(-7.8, 1.1, 5.2);
-  rack.castShadow = true;
-  group.add(rack);
+  const podiumAura = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.24, 1.38, 1.65, 32, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0.09,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  podiumAura.position.set(-5.6, 0.98, -4.0);
+  group.add(podiumAura);
 
-  const ledMat = new THREE.MeshBasicMaterial({ color: '#10B981' });
-  for (let i = 0; i < 6; i++) {
-    const led = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.02), ledMat);
-    led.position.set(-7.36, 0.55 + i * 0.28, 5.05);
-    group.add(led);
+  // Giant translucent Holographic Code & Telemetry Wall Screens behind Strategy zone
+  const holoCodeTex1 = createHoloCodeWallTexture(
+    'ORCHESTRATOR // OODA ENGINE',
+    '#38BDF8',
+    [
+      'observe(brief) -> classify(builder, reviewer)',
+      'assert(builderRole !== reviewerRole) // No Self-Review',
+      'vault.decrypt(workspaceId, "gemini", AES_256_GCM)',
+      'artifacts.save("private-workspace-artifacts")',
+      'if (reworkCount >= 3) tripCircuitBreaker()',
+      'await founder.escalationGate(runId)',
+    ]
+  );
+  const holoCodeScreen1 = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.6, 2.7),
+    new THREE.MeshBasicMaterial({
+      map: holoCodeTex1,
+      transparent: true,
+      opacity: 0.92,
+    })
+  );
+  holoCodeScreen1.position.set(-5.0, 2.75, -7.12);
+  group.add(holoCodeScreen1);
+
+  const holoCodeTex2 = createHoloCodeWallTexture(
+    'GOVERNANCE // 24-AGENT TELEMETRY',
+    '#60A5FA',
+    [
+      'active_pool_cap : 8 / 24 (60fps VRM Budget)',
+      'db_local        : Prisma SQLite WAL Mode',
+      'deploy_target   : Supabase PostgreSQL + RLS',
+      'auth_guard      : HttpOnly Session -> getClaims()',
+      'stream_channel  : SSE /api/events/stream LIVE',
+      'visual_gate     : Cyber Command 5-Zone Active',
+    ]
+  );
+  const holoCodeScreen2 = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.8, 2.45),
+    new THREE.MeshBasicMaterial({
+      map: holoCodeTex2,
+      transparent: true,
+      opacity: 0.88,
+    })
+  );
+  holoCodeScreen2.position.set(1.2, 2.75, -7.12);
+  group.add(holoCodeScreen2);
+
+  // 6. LIVE 3D HOLOGRAPHIC KANBAN WALL (Back-Right Wall x = +9.12 facing -X)
+  const kanbanCanvas = document.createElement('canvas');
+  kanbanCanvas.width = 1024;
+  kanbanCanvas.height = 512;
+  drawKanbanWallCanvas(kanbanCanvas, {
+    oodaStage: 'observe',
+    reworkCount: 0,
+    backlogTitles: ['Siapkan migrasi 24 Roster', 'Audit OWASP BYOK Vault'],
+    inProgressTitles: ['Build API & Prisma Schema'],
+    qaTestingTitles: ['Playwright & No Self-Review'],
+    finishedTitles: ['Fase 1 Visual Gate VRM'],
+  });
+  const kanbanTex = new THREE.CanvasTexture(kanbanCanvas);
+  kanbanTex.colorSpace = THREE.SRGBColorSpace;
+
+  const kanbanWall = new THREE.Mesh(
+    new THREE.PlaneGeometry(7.2, 3.4),
+    new THREE.MeshBasicMaterial({
+      map: kanbanTex,
+      transparent: true,
+      opacity: 0.96,
+    })
+  );
+  kanbanWall.rotation.y = -Math.PI / 2;
+  kanbanWall.position.set(9.12, 2.65, -0.9);
+  group.add(kanbanWall);
+
+  // 7. Workstations Across All 5 Zones + Twin Blinking Server Racks
+  group.add(
+    buildWorkstation(-0.6, -4.4, 0, 'STRATEGY // ARGA', '#38BDF8', [
+      '> tech-critic: PRE-MORTEM',
+      '  Circuit Breaker: 0 / 3',
+      '  Delivery Gate: 4/4 BLOCKS',
+      '  Founder Sign-off: STANDBY',
+    ])
+  );
+  group.add(
+    buildWorkstation(-2.8, 1.1, Math.PI, 'CODE & DEV // RAKA', '#60A5FA', [
+      '> prisma migrate: WAL OK',
+      '  BYOK Vault: AES-256-GCM',
+      '  Gemini OODA: READY',
+      '  No Self-Review: LOCKED',
+    ])
+  );
+  group.add(
+    buildWorkstation(-2.4, 5.2, Math.PI, 'DATA & RESEARCH // LAB', '#10B981', [
+      '> graphify: CODEBASE MAP',
+      '  SQL Audit: HIGH = 0',
+      '  Dataset Integrity: 100%',
+      '  ML Vision Pool: STANDBY',
+    ])
+  );
+  group.add(
+    buildWorkstation(4.2, 4.4, -Math.PI * 0.5, 'CREATIVE // STUDIO', '#F59E0B', [
+      '> design-dna: CYBER HUD',
+      '  WCAG AA Contrast: 12/12',
+      '  0 Em Dash Filter: PASS',
+      '  Asset Forge: READY',
+    ])
+  );
+  group.add(
+    buildWorkstation(4.8, -1.6, -Math.PI * 0.5, 'QA VAULT // BIMA', '#C084FC', [
+      '> independent QA: ACTIVE',
+      '  Builder != Reviewer: OK',
+      '  Regression Suite: PASSED',
+      '  Storage Isolation: PASS',
+    ])
+  );
+
+  // Twin Glowing Server Racks in Code & Development
+  const serverLeds: THREE.Mesh[] = [];
+  for (const rz of [0.2, 2.1]) {
+    const rack = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.35, 0.92), trimMat);
+    rack.position.set(-7.6, 1.175, rz);
+    rack.castShadow = true;
+    group.add(rack);
+
+    for (let i = 0; i < 6; i++) {
+      const ledMat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? '#38BDF8' : '#10B981',
+      });
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.48), ledMat);
+      led.position.set(-7.12, 0.45 + i * 0.31, rz);
+      group.add(led);
+      serverLeds.push(led);
+    }
   }
 
-  // Architectural potted foliage accents (adds warm studio liveliness)
-  const potMat = new THREE.MeshStandardMaterial({ color: '#2B3544', roughness: 0.8 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: '#2D6A4F', roughness: 0.72 });
-  for (const [px, pz] of [
-    [-7.8, -5.7],
-    [7.8, -5.7],
-    [7.8, 5.6],
-  ]) {
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.45, 14), potMat);
-    pot.position.set(px, 0.225, pz);
-    pot.castShadow = true;
-    group.add(pot);
+  // 8. Floating 3D QA PASSED / FAILED Holographic Badges above Quality Assurance Zone
+  const passedBadgeMat = new THREE.MeshBasicMaterial({
+    map: createStatusHoloBadgeTexture('PASSED', '#10B981', '#0B1F1A'),
+    transparent: true,
+    opacity: 0.95,
+  });
+  const passedBadge = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.45, 0.46),
+    passedBadgeMat
+  );
+  passedBadge.position.set(3.85, 2.25, -2.55);
+  passedBadge.rotation.y = -0.45;
+  group.add(passedBadge);
 
-    const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 1), leafMat);
-    canopy.position.set(px, 0.85, pz);
-    canopy.scale.set(1, 1.25, 1);
-    canopy.castShadow = true;
-    group.add(canopy);
-  }
+  const failedBadgeMat = new THREE.MeshBasicMaterial({
+    map: createStatusHoloBadgeTexture('FAILED', '#FB7185', '#241019'),
+    transparent: true,
+    opacity: 0.32,
+  });
+  const failedBadge = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.45, 0.46),
+    failedBadgeMat
+  );
+  failedBadge.position.set(5.9, 2.15, -0.45);
+  failedBadge.rotation.y = -0.55;
+  group.add(failedBadge);
 
-  // Holographic Artifact Handoff Orb (carried when agent walks a deliverable to reviewer)
+  // 9. Animated Inter-Zone Fiber-Optic Data Streams (5 Conduits + Sliding Data Pulse Orbs)
+  const conduitSpecs: Array<{
+    id: string;
+    color: string;
+    points: [number, number, number][];
+    speed: number;
+  }> = [
+    {
+      id: 'strategy_to_code',
+      color: '#38BDF8',
+      points: [
+        [-5.2, 0.12, -2.5],
+        [-4.2, 0.28, -1.0],
+        [-3.0, 0.12, 0.2],
+      ],
+      speed: 0.26,
+    },
+    {
+      id: 'code_to_data',
+      color: '#10B981',
+      points: [
+        [-2.8, 0.12, 2.6],
+        [-2.6, 0.26, 3.6],
+        [-2.4, 0.12, 4.4],
+      ],
+      speed: 0.22,
+    },
+    {
+      id: 'code_to_creative',
+      color: '#F59E0B',
+      points: [
+        [-1.0, 0.12, 2.0],
+        [1.1, 0.32, 3.1],
+        [3.1, 0.12, 4.0],
+      ],
+      speed: 0.21,
+    },
+    {
+      id: 'code_to_qa',
+      color: '#C084FC',
+      points: [
+        [-0.8, 0.12, 0.8],
+        [1.4, 0.35, -0.2],
+        [3.6, 0.12, -1.2],
+      ],
+      speed: 0.28,
+    },
+    {
+      id: 'qa_to_strategy',
+      color: '#10B981',
+      points: [
+        [3.6, 0.12, -2.8],
+        [1.5, 0.32, -3.9],
+        [-0.4, 0.12, -4.1],
+      ],
+      speed: 0.24,
+    },
+  ];
+
+  const conduits: DataConduitRuntime[] = conduitSpecs.map((spec) => {
+    const curve = new THREE.CatmullRomCurve3(
+      spec.points.map(([x, y, z]) => new THREE.Vector3(x, y, z))
+    );
+    const tubeGeo = new THREE.TubeGeometry(curve, 28, 0.032, 8, false);
+    const tubeMat = new THREE.MeshBasicMaterial({
+      color: spec.color,
+      transparent: true,
+      opacity: 0.45,
+    });
+    const tube = new THREE.Mesh(tubeGeo, tubeMat);
+    group.add(tube);
+
+    const pulseGeo = new THREE.SphereGeometry(0.085, 10, 10);
+    const pulseMat = new THREE.MeshBasicMaterial({ color: spec.color });
+    const pulses = [0, 0.5].map(() => {
+      const p = new THREE.Mesh(pulseGeo, pulseMat);
+      group.add(p);
+      return p;
+    });
+
+    return {
+      id: spec.id,
+      curve,
+      tubeMat,
+      pulses,
+      speed: spec.speed,
+    };
+  });
+
+  // 10. Two Hovering Helper Courier Drones (Front-Left & Front-Right Perimeter)
+  const droneLeft = buildCourierDrone('#38BDF8');
+  droneLeft.position.set(-7.4, 1.55, 5.4);
+  droneLeft.rotation.y = 0.65;
+  group.add(droneLeft);
+
+  const droneRight = buildCourierDrone('#F59E0B');
+  droneRight.position.set(7.4, 1.55, 5.2);
+  droneRight.rotation.y = -0.65;
+  group.add(droneRight);
+
+  // Holographic Artifact Handoff Orb (carried when agent walks a deliverable)
   const handoffOrb = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.14, 1),
+    new THREE.OctahedronGeometry(0.16, 1),
     new THREE.MeshStandardMaterial({
       color: '#38BDF8',
       emissive: '#38BDF8',
-      emissiveIntensity: 1.2,
+      emissiveIntensity: 1.4,
       roughness: 0.15,
       metalness: 0.3,
     })
@@ -470,12 +1059,23 @@ export function buildFuturisticOffice(scene: THREE.Scene): BuiltOfficeEnvironmen
   scene.add(group);
 
   const setLighting = (preset: LightingPreset, targetScene: THREE.Scene) => {
-    if (preset === 'studio_day') {
-      targetScene.background = new THREE.Color('#1B2433');
-      targetScene.fog = new THREE.Fog('#1B2433', 26, 52);
-      floorMat.color.set('#313D50');
-      corridorMat.color.set('#3B495E');
-      wallMat.color.set('#263244');
+    if (preset === 'cyber_command') {
+      targetScene.background = new THREE.Color('#070C16');
+      targetScene.fog = new THREE.Fog('#070C16', 28, 60);
+      floorMat.color.set('#19263A');
+      wallMat.color.set('#121C2D');
+      ambientLight.color.set('#93C5FD');
+      ambientLight.groundColor.set('#0F1827');
+      ambientLight.intensity = 1.25;
+      keyLight.color.set('#FFF6EC');
+      keyLight.intensity = 2.05;
+      fillLight.color.set('#38BDF8');
+      fillLight.intensity = 0.95;
+    } else if (preset === 'studio_day') {
+      targetScene.background = new THREE.Color('#1A2332');
+      targetScene.fog = new THREE.Fog('#1A2332', 30, 62);
+      floorMat.color.set('#303D52');
+      wallMat.color.set('#243043');
       ambientLight.color.set('#F4F8FF');
       ambientLight.groundColor.set('#3B4A62');
       ambientLight.intensity = 1.85;
@@ -485,21 +1085,83 @@ export function buildFuturisticOffice(scene: THREE.Scene): BuiltOfficeEnvironmen
       fillLight.intensity = 1.05;
     } else {
       targetScene.background = new THREE.Color('#090D13');
-      targetScene.fog = new THREE.Fog('#090D13', 20, 44);
-      floorMat.color.set('#18202C');
-      corridorMat.color.set('#202A3A');
-      wallMat.color.set('#141B26');
+      targetScene.fog = new THREE.Fog('#090D13', 24, 52);
+      floorMat.color.set('#17202D');
+      wallMat.color.set('#131B26');
       ambientLight.color.set('#A5C4EB');
       ambientLight.groundColor.set('#131C2B');
       ambientLight.intensity = 1.0;
       keyLight.color.set('#DCEBFF');
-      keyLight.intensity = 1.55;
+      keyLight.intensity = 1.65;
       fillLight.color.set('#38BDF8');
-      fillLight.intensity = 0.7;
+      fillLight.intensity = 0.72;
     }
   };
 
-  setLighting('studio_day', scene);
+  setLighting('cyber_command', scene);
+
+  const updateKanbanWall = (snapshot: KanbanWallSnapshot) => {
+    drawKanbanWallCanvas(kanbanCanvas, snapshot);
+    kanbanTex.needsUpdate = true;
+  };
+
+  const updateDynamicEffects = (
+    elapsed: number,
+    activeStage: string,
+    reworkCount: number,
+    reducedMotion: boolean
+  ) => {
+    const stage = activeStage.toLowerCase();
+    const speedMul = reducedMotion ? 0.25 : 1.0;
+
+    // Rotate Strategy Command Podium ring
+    corePillarRing.rotation.z = elapsed * 0.5 * speedMul;
+
+    // Hover courier drones gently
+    if (!reducedMotion) {
+      droneLeft.position.y = 1.55 + Math.sin(elapsed * 2.2) * 0.14;
+      droneLeft.rotation.y = 0.65 + Math.sin(elapsed * 0.8) * 0.22;
+      droneRight.position.y = 1.55 + Math.cos(elapsed * 2.0) * 0.14;
+      droneRight.rotation.y = -0.65 + Math.cos(elapsed * 0.75) * 0.22;
+    }
+
+    // Highlight active OODA fiber-optic conduit & slide packet orbs
+    conduits.forEach((conduit) => {
+      const isHot =
+        (conduit.id === 'strategy_to_code' &&
+          (stage === 'observe' || stage === 'orient')) ||
+        (conduit.id === 'code_to_qa' && stage === 'decide') ||
+        (conduit.id === 'qa_to_strategy' &&
+          (stage === 'act' || stage === 'awaiting_approval' || stage === 'completed'));
+
+      conduit.tubeMat.opacity = isHot ? 0.9 : 0.35;
+      const rate = conduit.speed * (isHot ? 1.85 : 0.85) * speedMul;
+
+      conduit.pulses.forEach((orb, idx) => {
+        const t = (elapsed * rate + idx * 0.5) % 1;
+        conduit.curve.getPointAt(t, orb.position);
+        const s = isHot ? 1.25 : 0.85;
+        orb.scale.setScalar(s);
+      });
+    });
+
+    // Subtle QA PASSED vs FAILED badge emphasis based on real rework/halted state
+    const hasFailure = stage === 'halted' || reworkCount > 0;
+    passedBadgeMat.opacity = hasFailure ? 0.45 : 0.96;
+    failedBadgeMat.opacity = hasFailure ? 0.96 : 0.28;
+    if (!reducedMotion) {
+      passedBadge.position.y = 2.25 + Math.sin(elapsed * 1.8) * 0.05;
+      failedBadge.position.y = 2.15 + Math.cos(elapsed * 1.9) * 0.05;
+    }
+
+    // Subtle server rack LED telemetry flicker
+    if (!reducedMotion) {
+      serverLeds.forEach((led, idx) => {
+        const active = Math.sin(elapsed * 3.2 + idx * 1.7) > -0.35;
+        led.visible = active;
+      });
+    }
+  };
 
   const dispose = () => {
     group.traverse((obj) => {
@@ -530,6 +1192,8 @@ export function buildFuturisticOffice(scene: THREE.Scene): BuiltOfficeEnvironmen
     handoffOrb,
     zoneFloorRings,
     setLighting,
+    updateKanbanWall,
+    updateDynamicEffects,
     dispose,
   };
 }

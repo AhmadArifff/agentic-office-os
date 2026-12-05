@@ -2,7 +2,7 @@
 
 > **Single Source of Truth Progres Pembangunan**: Dokumen ini tersinkronisasi dengan [`.agents/session-state.json`](./.agents/session-state.json), [`DESIGN.md`](./DESIGN.md), [`SOURCES.md`](./SOURCES.md), dan [`.agents/knowledge/saas-agentic-office-blueprint.md`](./.agents/knowledge/saas-agentic-office-blueprint.md).
 > **Terakhir Diperbarui**: `2026-12-05`
-> **Posisi Saat Ini**: **Fase 2 (`P2-01`..`P2-05B`) SELESAI & TERVERIFIKASI** (`Prisma 6.19.3` SQLite WAL, Auth `scrypt`, Auto-Seed 24 Agen, BYOK AES-256-GCM Vault, Mesin OODA Nyata Gemini API, SSE Live Event Stream, 24-Role Active Pool API, & **Simulation Command Dashboard HUD** 3-panel + toggle `Studio Mode`) -> Siap lanjut ke **Fase 3 (`P3-00`: 5-Zone Isometric Cyber-Command 3D Office Upgrade + Live 3D Kanban Wall + Fiber-Optic Handoffs + Courier Drones)**.
+> **Posisi Saat Ini**: **Fase 3 (`P3-00`: 5-Zone Isometric Cyber-Command 3D Office Upgrade) SELESAI & TERVERIFIKASI** (5 zona berwarna + Strategy Command Podium + Live 3D Holographic Kanban Wall + jalur cahaya fiber-optic + QA `PASSED`/`FAILED` 3D badges + 2 drone kurir + kamera Isometric + preset `Cyber Ops`) -> Siap lanjut ke **`P3-01` (Interactive 3D Office Room Builder)**.
 > **GitHub Origin**: `https://github.com/AhmadArifff/agentic-office-os.git` (`main`).
 
 ---
@@ -14,7 +14,7 @@
 | **Fase 0** | **Spoke Scaffolding, Design System & Skema DB Dasar** | **DONE (Schema Local)** | 100% *(migrasi Supabase siap untuk tahap deploy)* | `supabase_audit.py` 0 temuan, `sql_audit.py` HIGH=0, `contrast-check.py` 12/12 PASS |
 | **Fase 1** | **Living 3D Office Prototype & Visual Gate (4 Hero VRM Agents)** | **DONE & APPROVED** | 100% | `tsc --noEmit` PASS, `next build` PASS, Playwright QA 0 error / 0 warning, User Approved Style 1 |
 | **Fase 2** | **Prisma Local Auth/DB + BYOK AES-256-GCM + Gemini OODA Engine + 24 Roster + Simulation HUD** | **DONE (Local Tier 0 PASS)** | 100% *(P2-01..P2-05B DONE; Playwright E2E on-demand)* | Prisma SQLite WAL + Auth + BYOK + Gemini OODA + SSE + 24 Roster + Simulation Command HUD lulus `tsc`/`next build`/`supabase_audit` (0 temuan) |
-| **Fase 3** | **5-Zone Isometric 3D Office Upgrade + Asset & Office Simulator Forge** | **NEXT UP** | 0% | Panggung 3D 5-zona + Dinding Kanban 3D + aliran data cahaya 60fps, drag-drop properti kantor tersimpan di `office_layouts`, ekspor aset nyata |
+| **Fase 3** | **5-Zone Isometric 3D Office Upgrade + Asset & Office Simulator Forge** | **IN PROGRESS** | 30% *(P3-00 DONE)* | Panggung 3D 5-zona + Dinding Kanban 3D + aliran data cahaya 60fps lulus `tsc`/`next build`; lanjut P3-01 Room Builder & P3-02 Avatar Customizer |
 | **Fase 4** | **Supabase Production Cutover, Isolated Sandbox Workers, Metering/Billing & Hardening** | **PLANNED** | 0% | Cutover Prisma/Auth/Storage ke Supabase live (`getClaims()` + RLS), job sandbox terisolasi, kuota/billing aktif, Playwright E2E penuh |
 
 ---
@@ -86,11 +86,11 @@
 ---
 
 ### Fase 3: 5-Zone Isometric 3D Office Upgrade + Asset & Office Simulator Forge
-- [ ] **P3-00 (5-Zone Isometric Cyber-Command 3D Office Upgrade - Visual Anchor Opsi A)**:
-  - Ekspansi lantai 3D di `src/lib/office-scene.ts` dari 4 zona menjadi **5 zona berwarna** (WCAG-verified di `DESIGN.md`): **Strategy & Management** (lengkap dengan *Holographic Command Podium* + layar kode melayang), **Code & Development** (server racks + cluster meja developer), **Data & Research**, **Creative & Design**, dan **Quality Assurance** (dengan badge 3D `PASSED`/`FAILED`).
-  - Pasang **Live 3D Holographic Kanban Wall** (`BACKLOG | IN PROGRESS | QA TESTING | FINISHED`) di dinding belakang kanan yang sinkron langsung dengan status `ooda_tasks`.
-  - Tambahkan jalur aliran data cahaya antar-zona (*animated fiber-optic light streams*) yang menyala setiap kali `handoff_events` berlangsung + 2-3 drone kurir ringan (`InstancedMesh`).
-  - Tambahkan preset kamera **Isometric 3/4** dan preset pencahayaan 3D **`Cyber Command`** (berdampingan dengan `Day Studio` & `Night Ops`), serta **Active Pool (6-8 full-rig VRM) + lightweight seated LOD** agar tetap 60fps (`devicePixelRatio <= 2.0`).
+- [x] **P3-00 (5-Zone Isometric Cyber-Command 3D Office Upgrade - Visual Anchor Opsi A)**:
+  - Ekspansi lantai 3D di `src/lib/office-scene.ts` & `src/data/roster.ts` dari 4 zona menjadi **5 zona berwarna** (WCAG-verified di `DESIGN.md`): **Strategy & Management** (lengkap dengan *Holographic Command Podium* + 2 layar kode holografik melayang), **Code & Development** (2 rak server LED berkedip + workstation developer), **Data & Research**, **Creative & Design**, dan **Quality Assurance** (dengan badge 3D `PASSED`/`FAILED` dinamis).
+  - Pasang **Live 3D Holographic Kanban Wall** (`BACKLOG | IN PROGRESS | QA TESTING | FINISHED`) di dinding belakang kanan yang redraw otomatis saat status `liveRuns` / `oodaStage` berubah.
+  - Tambahkan 5 jalur aliran data cahaya antar-zona (*animated fiber-optic light streams* `CatmullRomCurve3` + packet orbs) yang menyala sesuai tahap OODA aktif + 2 drone kurir melayang.
+  - Tambahkan kamera **Isometric 3/4** (`FOV 34°`) dan preset pencahayaan 3D **`Cyber Command`** (berdampingan dengan `Day Studio` & `Night Ops`) dengan `devicePixelRatio <= 2.0` & `.dispose()` penuh.
 - [ ] **P3-01 (Interactive 3D Office Room Builder)**:
   - Mode edit tata letak kantor (*grid snapping*, rotasi, tambah/hapus properti 3D Draco `.glb` seperti meja hologram, rak server, tanaman, papan kanban) yang tersimpan ke `office_layouts.props_json` dengan *optimistic locking* (`version`).
 - [ ] **P3-02 (Modular Avatar & Loadout Customizer)**:

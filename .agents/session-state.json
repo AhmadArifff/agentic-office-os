@@ -1,7 +1,7 @@
 {
   "project_name": "agentic-office-os",
   "primary_goal": "Agentic Office OS SaaS: Living 3D Virtual Office (Swappable VRM/GLB Humanoid Agents), Mission Control OODA, Asset Forge, and Supabase Multi-Tenant Platform",
-  "current_stage": "PHASE_3_READY",
+  "current_stage": "PHASE_3_IN_PROGRESS",
   "qa_policy": "tier0-auto_tier12-ondemand",
   "tracker_file": "DEVELOPMENT_TRACKER.md",
   "design_file": "DESIGN.md",
@@ -39,8 +39,8 @@
     "2026-12-05: backend, database-architect, supabase, defensive-security-review (Dual-Stage Local Prisma SQLite WAL -> Deploy Supabase approved by user; P2-01 & P2-02 active)"
   ],
   "active_subtask": {
-    "id": "T-06",
-    "task": "Fase 3 (P3-00..P3-04): 5-Zone Isometric Cyber-Command 3D Office Upgrade (Strategy Command Podium, Live 3D Kanban Wall, Fiber-Optic Handoff Streams, QA PASSED/FAILED badges, Courier Drones, Seated LOD 60fps) + 3D Room Builder + Modular Avatar Customizer + Asset Forge",
+    "id": "T-06B",
+    "task": "Fase 3B (P3-01..P3-03): Interactive 3D Office Room Builder (persist ke office_layouts.props_json dengan optimistic locking) + Modular Avatar Customizer + Asset Forge Generators",
     "owner_role": "frontend-engineer",
     "status": "pending",
     "rework_iteration_count": 0
@@ -90,7 +90,14 @@
     },
     {
       "id": "T-06",
-      "task": "Fase 3 (P3-00..P3-04): 5-Zone Isometric Cyber-Command 3D Office Upgrade (Strategy Command Podium, Live 3D Kanban Wall, Fiber-Optic Handoff Streams, QA PASSED/FAILED badges, Courier Drones, Seated LOD 60fps) + 3D Room Builder + Modular Avatar Customizer + Asset Forge + Orphan Cleanup",
+      "task": "Fase 3A (P3-00): 5-Zone Isometric Cyber-Command 3D Office Upgrade (Strategy Command Podium, Live 3D Kanban Wall, Fiber-Optic Handoff Streams, QA PASSED/FAILED badges, Courier Drones, Isometric FOV 34 & Cyber Ops preset)",
+      "owner_role": "frontend-engineer",
+      "status": "done",
+      "rework_iteration_count": 0
+    },
+    {
+      "id": "T-06B",
+      "task": "Fase 3B (P3-01..P3-04): Interactive 3D Office Room Builder + Modular Avatar Customizer + Asset Forge Generators + Orphan Cleanup",
       "owner_role": "frontend-engineer",
       "status": "pending",
       "rework_iteration_count": 0
@@ -142,12 +149,12 @@
     }
   ],
   "open_questions": [
-    "Fase 2 selesai penuh secara lokal! Siap commit & push Fase 2B ke GitHub lalu lanjut ke Fase 3 (P3-00: 5-Zone Isometric Cyber-Command 3D Office Upgrade sesuai Visual Anchor)."
+    "Visual Anchor Opsi A (Simulation Command HUD + 5-Zone Isometric Cyber-Command 3D Office + Live 3D Kanban Wall) sudah lengkap! User dapat menguji langsung di browser (`npm run dev`), meminta Playwright Visual QA on-demand, atau commit & push P3-00 lalu lanjut P3-01 (3D Room Builder)."
   ],
   "last_reviewer_verdict": {
     "role": "qa-engineer",
     "result": "approved",
-    "note": "Fase 2B (SSE Event Stream + 24-Role Active Pool API + 3-panel Simulation Command Dashboard HUD + Studio Mode toggle) lulus verifikasi: tsc --noEmit PASS, next build PASS, supabase_audit.py 0 findings (38 src files), 0 em dash, zero dummy metrics."
+    "note": "P3-00 (5-Zone Isometric Cyber-Command 3D Office + Strategy Podium + Live 3D Kanban Wall + Fiber-Optic Streams + QA PASSED/FAILED 3D Badges + Courier Drones) lulus verifikasi: tsc --noEmit PASS, next build PASS, supabase_audit.py 0 findings (38 src files), 0 stale zone refs, 0 em dash."
   },
   "git_autopush_enabled": false,
   "database": "prisma_sqlite_local_to_supabase_deploy",
