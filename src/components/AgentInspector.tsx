@@ -30,6 +30,8 @@ interface AgentInspectorProps {
   logs: ActivityLogEntry[];
   customSkinLabel?: string;
   currentActivity?: string;
+  displayNameOverride?: string;
+  equippedSkillsOverride?: string[];
 }
 
 const POSE_BUTTONS: {
@@ -53,7 +55,11 @@ export function AgentInspector({
   logs,
   customSkinLabel,
   currentActivity,
+  displayNameOverride,
+  equippedSkillsOverride,
 }: AgentInspectorProps) {
+  const effectiveName = displayNameOverride ?? agent.name;
+  const effectiveSkills = equippedSkillsOverride ?? agent.skills;
   return (
     <aside className="flex h-full flex-col border-l border-[#253041] bg-[#121720] text-[#ECF1F7]">
       {/* Agent Identity Header */}
@@ -66,7 +72,7 @@ export function AgentInspector({
                 style={{ backgroundColor: agent.accentHex }}
               />
               <h2 className="text-base font-semibold tracking-tight text-[#ECF1F7]">
-                {agent.name}
+                {effectiveName}
               </h2>
               <span className="rounded bg-[#18202C] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#9AA8BC]">
                 {agent.tier}
@@ -147,10 +153,10 @@ export function AgentInspector({
       <div className="border-b border-[#253041] p-4">
         <div className="mb-2 flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[#9AA8BC]">
           <Cpu className="h-3.5 w-3.5" />
-          <span>Skill Terpasang ({agent.skills.length})</span>
+          <span>Skill Terpasang ({effectiveSkills.length})</span>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {agent.skills.map((skill) => (
+          {effectiveSkills.map((skill) => (
             <span
               key={skill}
               className="rounded border border-[#253041] bg-[#18202C] px-2 py-0.5 font-mono text-[11px] text-[#CBD5E1]"

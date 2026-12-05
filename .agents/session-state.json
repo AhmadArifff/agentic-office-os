@@ -36,11 +36,12 @@
   "skill_activation_log": [
     "2026-12-04: antislop (Mode 1 DURING), antislop-ui, antislop-human (contrast-check.py 5/5 PASS), threejs-animation, database-architect (sql_audit.py HIGH=0), supabase (supabase_audit.py 0 findings)",
     "2026-12-04: goal-tracker, rules/32-visual-first-engineering (Visual Anchor simulation-command-dashboard-goal.jpg locked via Opsi A), antislop-human (contrast-check.py 12/12 PASS for 5-zone Cyber Command palette on #121720 & #18202C)",
-    "2026-12-05: backend, database-architect, supabase, defensive-security-review (Dual-Stage Local Prisma SQLite WAL -> Deploy Supabase approved by user; P2-01 & P2-02 active)"
+    "2026-12-05: backend, database-architect, supabase, defensive-security-review (Dual-Stage Local Prisma SQLite WAL -> Deploy Supabase approved by user; P2-01 & P2-02 active)",
+    "2026-12-05: frontend, backend, 3d-configurator-simulator, defensive-security-review, antislop, qa (P3-02 Modular Avatar & Loadout Customizer: displayName, skinPack vrm_stylized <-> glb_semireal, HUB_SKILL_CATALOG, glTF magic-byte upload & orphan cleanup)"
   ],
   "active_subtask": {
-    "id": "T-06C",
-    "task": "Fase 3C (P3-02..P3-03): Modular Avatar & Loadout Customizer (edit nama agen, loadout 82 skill, skin pack vrm_stylized <-> glb_semireal, upload avatar kustom ke local storage) + Asset Forge Generators",
+    "id": "T-06D",
+    "task": "Fase 3C (P3-03..P3-04): Asset Forge Generators (pixelfx/logo-design/Gemini) + Storage Orphan Cleanup",
     "owner_role": "frontend-engineer",
     "status": "pending",
     "rework_iteration_count": 0
@@ -111,7 +112,14 @@
     },
     {
       "id": "T-06C",
-      "task": "Fase 3C (P3-02..P3-04): Modular Avatar & Loadout Customizer + Asset Forge Generators (pixelfx/logo-design/Gemini) + Orphan Cleanup",
+      "task": "Fase 3C (P3-02): Modular Avatar & Loadout Customizer (displayName, skinPack Style 1/2, HUB_SKILL_CATALOG, persistent glTF upload/reset + orphan cleanup, & 3D Viewport/HUD sync)",
+      "owner_role": "frontend-engineer",
+      "status": "done",
+      "rework_iteration_count": 0
+    },
+    {
+      "id": "T-06D",
+      "task": "Fase 3C (P3-03..P3-04): Asset Forge Generators (pixelfx/logo-design/Gemini) + Storage Orphan Cleanup",
       "owner_role": "frontend-engineer",
       "status": "pending",
       "rework_iteration_count": 0
@@ -163,12 +171,12 @@
     }
   ],
   "open_questions": [
-    "P3-01B (Autonomous NPC Autopilot & Spatial Awareness) selesai & terverifikasi! Siap commit & push P3-01B ke GitHub lalu lanjut ke P3-02 (Modular Avatar & Loadout Customizer)."
+    "P3-02 (Modular Avatar & Loadout Customizer) selesai & siap di-review/push ke GitHub! Lanjut ke P3-03 (Asset Forge Generators)?"
   ],
   "last_reviewer_verdict": {
     "role": "qa-engineer",
     "result": "approved",
-    "note": "P3-01B Autonomous NPC Autopilot lulus verifikasi: tsc --noEmit PASS, next build PASS (16 routes), supabase_audit.py 0 findings (42 src files), simulasi invarian NPC PASS (141 walks, 11 orb handoffs, 18 custom prop visits, 0 double-chair, 0 air-sitting), 0 em dash."
+    "note": "P3-02 Modular Avatar & Loadout Customizer lulus verifikasi: tsc --noEmit PASS, next build PASS (18 routes), supabase_audit.py 0 findings (45 src files), verify_p302.mjs PASS (34 hub skills, max 10 clamp, glTF magic-byte & path-containment + orphan cleanup), 0 em dash."
   },
   "git_autopush_enabled": false,
   "database": "prisma_sqlite_local_to_supabase_deploy",

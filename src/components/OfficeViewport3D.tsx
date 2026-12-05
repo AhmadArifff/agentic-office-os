@@ -45,6 +45,7 @@ interface OfficeViewport3DProps {
   onSelectAgent: (agentId: string) => void;
   agentStates: Record<string, AgentAnimState>;
   customAvatarUrls: Record<string, { url: string; ext: 'vrm' | 'glb' }>;
+  customDisplayNames?: Record<string, string>;
   customVrmaUrl: string | null;
   cameraFocus: { kind: 'overview' | 'zone' | 'agent'; id: string; seq: number };
   lightingPreset: LightingPreset;
@@ -108,6 +109,7 @@ export function OfficeViewport3D({
   onSelectAgent,
   agentStates,
   customAvatarUrls,
+  customDisplayNames = {},
   customVrmaUrl,
   cameraFocus,
   lightingPreset,
@@ -176,6 +178,9 @@ export function OfficeViewport3D({
 
   const onNpcActivityUpdateRef = useRef(onNpcActivityUpdate);
   onNpcActivityUpdateRef.current = onNpcActivityUpdate;
+
+  const customDisplayNamesRef = useRef(customDisplayNames);
+  customDisplayNamesRef.current = customDisplayNames;
 
   const npcBrainRef = useRef<NpcAutopilotCoordinator | null>(null);
   if (!npcBrainRef.current) {
@@ -719,7 +724,7 @@ export function OfficeViewport3D({
           const visible = projVec.z >= -1 && projVec.z <= 1;
           return {
             id: cfg.id,
-            name: cfg.name,
+            name: customDisplayNamesRef.current[cfg.id] ?? cfg.name,
             roleId: cfg.roleId,
             state,
             activityLabel: autopilotActiveRef.current ? rt.activityLabel : '',

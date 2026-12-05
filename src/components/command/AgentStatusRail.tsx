@@ -15,6 +15,11 @@ export interface WorkspaceRosterItem {
   roleId: string;
   tier: string;
   displayName: string;
+  skinPack?: string;
+  avatarUrl?: string;
+  avatarExt?: 'vrm' | 'glb';
+  avatarLabel?: string | null;
+  equippedSkills?: string[];
   isActiveOnFloor: boolean;
   zone: string;
   summary: string;
@@ -182,6 +187,10 @@ export function AgentStatusRail({
           const pct = stateToActivityPercent(state);
           const badgeHex = stateBadgeColor(state);
           const isSelected = hero.id === selectedAgentId;
+          const rosterMatch = effectiveRoster.find(
+            (r) => r.roleId === hero.roleId
+          );
+          const shownName = rosterMatch?.displayName ?? hero.name;
 
           return (
             <button
@@ -203,13 +212,13 @@ export function AgentStatusRail({
                     color: hero.accentHex,
                   }}
                 >
-                  {hero.name.slice(0, 2).toUpperCase()}
+                  {shownName.slice(0, 2).toUpperCase()}
                 </div>
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-1">
                     <span className="truncate text-xs font-semibold text-[#ECF1F7]">
-                      {hero.name}
+                      {shownName}
                     </span>
                     <span
                       className="font-mono text-[10px] font-medium tabular-nums"

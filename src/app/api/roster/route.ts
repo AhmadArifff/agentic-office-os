@@ -1,8 +1,13 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { FULL_24_ROSTER } from '@/data/roster';
+import { FULL_24_ROSTER, HERO_AGENTS } from '@/data/roster';
+import { sanitizeEquippedSkills } from '@/data/hub-skills';
 import { requireWorkspaceAccess } from '@/lib/auth/session';
 import { publishWorkspaceEvent } from '@/lib/events/workspace-bus';
+import {
+  PRIVATE_ARTIFACTS_BUCKET,
+  deletePrivateWorkspaceArtifactFile,
+} from '@/lib/storage/local-artifacts';
 
 export const MAX_ACTIVE_FLOOR_AGENTS = 8;
 
@@ -12,6 +17,14 @@ const STATIC_BY_ROLE = FULL_24_ROSTER.reduce(
     return acc;
   },
   {} as Record<string, (typeof FULL_24_ROSTER)[number]>
+);
+
+const DEFAULT_AVATAR_BY_ROLE = HERO_AGENTS.reduce(
+  (acc, h) => {
+    acc[h.roleId] = h.defaultVrmUrl;
+    return acc;
+  },
+  {} as Record<string, string>
 );
 
 export async function GET() {
@@ -25,10 +38,30 @@ export async function GET() {
     return NextResponse.json({ error: access.error }, { status: access.status });
   }
 
-  const rows = await prisma.agentRosterConfig.findMany({
-    where: { workspaceId: access.ctx.workspace.id },
-    orderBy: [{ isActiveOnFloor: 'desc' }, { tier: 'asc' }, { displayName: 'asc' }],
-  });
+  const workspaceId = access.ctx.workspace.id;
+  const [rows, customAvatarArtifacts] = await Promise.all([
+    prisma.agentRosterConfig.findMany({
+      where: { workspaceId },
+      orderBy: [{ isActiveOnFloor: 'desc' }, { tier: 'asc' }, { displayName: 'asc' }],
+    }),
+    prisma.workspaceArtifact.findMany({
+      where: {
+        workspaceId,
+        bucketId: PRIVATE_ARTIFACTS_BUCKET,
+        mimeType: 'model/gltf-binary',
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        storagePath: true,
+        originalFilename: true,
+      },
+    }),
+  ]);
+
+  const artifactByPath = new Map(
+    customAvatarArtifacts.map((a) => [a.storagePath, a])
+  );
 
   const roster = rows.map((row) => {
     const meta = STATIC_BY_ROLE[row.roleId];
@@ -42,13 +75,34 @@ export async function GET() {
       // Keep default skills on malformed JSON
     }
 
+    const customArt =
+      row.avatarBucketId === PRIVATE_ARTIFACTS_BUCKET
+        ? artifactByPath.get(row.avatarStoragePath)
+        : undefined;
+
+    const avatarUrl = customArt
+      ? `/api/artifacts/${customArt.id}/download?inline=1`
+      : row.avatarStoragePath.startsWith('/')
+        ? row.avatarStoragePath
+        : DEFAULT_AVATAR_BY_ROLE[row.roleId] ?? '/avatars/aria.vrm';
+
+    const avatarExt: 'vrm' | 'glb' = row.avatarStoragePath
+      .toLowerCase()
+      .endsWith('.glb')
+      ? 'glb'
+      : 'vrm';
+
     return {
       id: row.id,
       roleId: row.roleId,
       tier: row.tier,
       displayName: row.displayName,
       skinPack: row.skinPack,
+      avatarBucketId: row.avatarBucketId,
       avatarStoragePath: row.avatarStoragePath,
+      avatarUrl,
+      avatarExt,
+      avatarLabel: customArt ? customArt.originalFilename : null,
       equippedSkills,
       isActiveOnFloor: row.isActiveOnFloor,
       zone: meta?.zone ?? 'code_dev',
@@ -77,6 +131,9 @@ export async function PATCH(request: Request) {
       roleId?: unknown;
       isActiveOnFloor?: unknown;
       displayName?: unknown;
+      skinPack?: unknown;
+      equippedSkills?: unknown;
+      resetAvatar?: unknown;
     };
 
     const roleId = typeof body.roleId === 'string' ? body.roleId.trim() : '';
@@ -123,17 +180,60 @@ export async function PATCH(request: Request) {
     const nextDisplayName =
       typeof body.displayName === 'string' &&
       body.displayName.trim().length >= 2 &&
-      body.displayName.trim().length <= 60
+      body.displayName.trim().length <= 40
         ? body.displayName.trim()
         : current.displayName;
 
-    const updated = await prisma.agentRosterConfig.update({
-      where: { id: current.id },
-      data: {
-        isActiveOnFloor: nextActive,
-        displayName: nextDisplayName,
-      },
+    const nextSkinPack =
+      body.skinPack === 'vrm_stylized' || body.skinPack === 'glb_semireal'
+        ? body.skinPack
+        : current.skinPack;
+
+    const nextSkillsJson =
+      Array.isArray(body.equippedSkills)
+        ? JSON.stringify(sanitizeEquippedSkills(body.equippedSkills))
+        : current.equippedSkillsJson;
+
+    let nextBucketId = current.avatarBucketId;
+    let nextAvatarPath = current.avatarStoragePath;
+    let oldPrivatePathToDelete: string | null = null;
+
+    if (body.resetAvatar === true) {
+      if (current.avatarBucketId === PRIVATE_ARTIFACTS_BUCKET) {
+        oldPrivatePathToDelete = current.avatarStoragePath;
+      }
+      nextBucketId = 'public-avatar-packs';
+      nextAvatarPath = DEFAULT_AVATAR_BY_ROLE[roleId] ?? '/avatars/aria.vrm';
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (oldPrivatePathToDelete) {
+        await tx.workspaceArtifact.updateMany({
+          where: {
+            workspaceId,
+            storagePath: oldPrivatePathToDelete,
+            deletedAt: null,
+          },
+          data: { deletedAt: new Date() },
+        });
+      }
+
+      return tx.agentRosterConfig.update({
+        where: { id: current.id },
+        data: {
+          isActiveOnFloor: nextActive,
+          displayName: nextDisplayName,
+          skinPack: nextSkinPack,
+          equippedSkillsJson: nextSkillsJson,
+          avatarBucketId: nextBucketId,
+          avatarStoragePath: nextAvatarPath,
+        },
+      });
     });
+
+    if (oldPrivatePathToDelete) {
+      await deletePrivateWorkspaceArtifactFile(workspaceId, oldPrivatePathToDelete);
+    }
 
     const activeFloorCount = await prisma.agentRosterConfig.count({
       where: { workspaceId, isActiveOnFloor: true },
@@ -151,6 +251,7 @@ export async function PATCH(request: Request) {
         id: updated.id,
         roleId: updated.roleId,
         displayName: updated.displayName,
+        skinPack: updated.skinPack,
         isActiveOnFloor: updated.isActiveOnFloor,
       },
       activeFloorCount,

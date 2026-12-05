@@ -4,7 +4,7 @@ import { requireWorkspaceAccess } from '@/lib/auth/session';
 import { readPrivateWorkspaceArtifact } from '@/lib/storage/local-artifacts';
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   const access = await requireWorkspaceAccess(['owner', 'admin', 'member', 'viewer']);
@@ -14,6 +14,9 @@ export async function GET(
 
   try {
     const { id } = await context.params;
+    const reqUrl = new URL(request.url);
+    const wantsInline = reqUrl.searchParams.get('inline') === '1';
+
     const artifact = await prisma.workspaceArtifact.findFirst({
       where: {
         id,
@@ -35,12 +38,17 @@ export async function GET(
     );
 
     const safeName = artifact.originalFilename.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const allowInline =
+      wantsInline && artifact.mimeType === 'model/gltf-binary';
 
     return new NextResponse(new Uint8Array(fileBuffer), {
       status: 200,
       headers: {
-        'Content-Type': `${artifact.mimeType}; charset=utf-8`,
-        'Content-Disposition': `attachment; filename="${safeName}"`,
+        'Content-Type':
+          artifact.mimeType === 'model/gltf-binary'
+            ? 'model/gltf-binary'
+            : `${artifact.mimeType}; charset=utf-8`,
+        'Content-Disposition': `${allowInline ? 'inline' : 'attachment'}; filename="${safeName}"`,
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'private, no-store',
       },

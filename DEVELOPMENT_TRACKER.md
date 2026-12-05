@@ -2,7 +2,7 @@
 
 > **Single Source of Truth Progres Pembangunan**: Dokumen ini tersinkronisasi dengan [`.agents/session-state.json`](./.agents/session-state.json), [`DESIGN.md`](./DESIGN.md), [`SOURCES.md`](./SOURCES.md), dan [`.agents/knowledge/saas-agentic-office-blueprint.md`](./.agents/knowledge/saas-agentic-office-blueprint.md).
 > **Terakhir Diperbarui**: `2026-12-05`
-> **Posisi Saat Ini**: **Fase 3 (`P3-00`, `P3-01`, & `P3-01B` Autonomous NPC Autopilot) SELESAI & TERVERIFIKASI** (`84d2066` ter-push untuk `P3-01`, lalu engine NPC autopilot 5-zona dengan kesadaran ruang, kursi, peer, dan prop kustom selesai) -> Siap lanjut ke **`P3-02` (Modular Avatar & Loadout Customizer)**.
+> **Posisi Saat Ini**: **Fase 3 (`P3-00`, `P3-01`, `P3-01B`, & `P3-02` Modular Avatar & Loadout Customizer) SELESAI** (`e755400` ter-push untuk `P3-01B`, lalu kustomisasi nama, skin pack Style 1/2, loadout 34 hub skill, dan upload avatar `.vrm`/`.glb` persisten selesai) -> Siap lanjut ke **`P3-03` (Asset Forge Generators)**.
 > **GitHub Origin**: `https://github.com/AhmadArifff/agentic-office-os.git` (`main`).
 
 ---
@@ -14,7 +14,7 @@
 | **Fase 0** | **Spoke Scaffolding, Design System & Skema DB Dasar** | **DONE (Schema Local)** | 100% *(migrasi Supabase siap untuk tahap deploy)* | `supabase_audit.py` 0 temuan, `sql_audit.py` HIGH=0, `contrast-check.py` 12/12 PASS |
 | **Fase 1** | **Living 3D Office Prototype & Visual Gate (4 Hero VRM Agents)** | **DONE & APPROVED** | 100% | `tsc --noEmit` PASS, `next build` PASS, Playwright QA 0 error / 0 warning, User Approved Style 1 |
 | **Fase 2** | **Prisma Local Auth/DB + BYOK AES-256-GCM + Gemini OODA Engine + 24 Roster + Simulation HUD** | **DONE (Local Tier 0 PASS)** | 100% *(P2-01..P2-05B DONE; Playwright E2E on-demand)* | Prisma SQLite WAL + Auth + BYOK + Gemini OODA + SSE + 24 Roster + Simulation Command HUD lulus `tsc`/`next build`/`supabase_audit` (0 temuan) |
-| **Fase 3** | **5-Zone Isometric 3D Office Upgrade + NPC Autopilot + Asset & Office Simulator Forge** | **IN PROGRESS** | 65% *(P3-00, P3-01 & P3-01B DONE)* | Panggung 3D 5-zona + Kanban 3D + Room Builder + **Autonomous NPC Autopilot** lulus `tsc`/`next build`/simulasi invarian; lanjut P3-02 |
+| **Fase 3** | **5-Zone Isometric 3D Office Upgrade + NPC Autopilot + Asset & Office Simulator Forge** | **IN PROGRESS** | 75% *(P3-00..P3-02 DONE)* | Panggung 3D 5-zona + Room Builder + NPC Autopilot + **P3-02 Avatar & Loadout Customizer** selesai; lanjut P3-03 Asset Forge Generators |
 | **Fase 4** | **Supabase Production Cutover, Isolated Sandbox Workers, Metering/Billing & Hardening** | **PLANNED** | 0% | Cutover Prisma/Auth/Storage ke Supabase live (`getClaims()` + RLS), job sandbox terisolasi, kuota/billing aktif, Playwright E2E penuh |
 
 ---
@@ -97,8 +97,8 @@
 - [x] **P3-01B (Autonomous NPC Autopilot & Spatial Awareness Engine)**:
   - Bangun `src/lib/npc-autopilot.ts` (`NpcAutopilotCoordinator` + 16 simpul NavGraph koridor 5-zona + 12 POI statis + POI dinamis dari properti kustom Room Builder): karakter aktif berjalan mandiri tanpa batas (`$0` token) dengan reservasi kursi anti-tumpuk, guard anti-duduk di udara (`WORKING` khusus `seat`), *personal-space steering* `0.9m`, *peer social glance*, handoff orb otonom, serta auto-yield instan saat user menjalankan OODA, Room Builder, atau menguji pose manual.
   - Tambah tombol toggle **`Auto NPC` / `Manual`** di header `src/app/page.tsx`, micro-label aktivitas pada nameplate 3D, serta sinkronisasi ke `AgentStatusRail.tsx` & `AgentInspector.tsx`.
-- [ ] **P3-02 (Modular Avatar & Loadout Customizer)**:
-  - Edit nama agen, loadout skill (dari 82 katalog hub), ganti skin pack (`vrm_stylized` <-> `glb_semireal`), serta unggah avatar `.vrm`/`.glb` kustom ke Supabase Storage (`private-workspace-artifacts` / `public-avatar-packs`) via `createSignedUploadUrl` + **TUS Resumable Upload** untuk file >6 MB.
+- [x] **P3-02 (Modular Avatar & Loadout Customizer)**:
+  - **Selesai**: Edit nama tampilan (`displayName`), pilih `equippedSkills` dari katalog Hub (`HUB_SKILL_CATALOG`, maks 10 per agen), ganti skin pack (`vrm_stylized` <-> `glb_semireal`) per agen & workspace (`PATCH /api/workspace/skin-pack`), serta unggah/reset berkas avatar `.vrm`/`.glb` kustom persisten via `POST /api/roster/avatar` & `PATCH /api/roster` dengan validasi header biner `glTF`, isolasi `storage/private-workspace-artifacts/<workspaceId>/avatars/`, pembersihan file yatim otomatis, dan sinkronisasi live ke `OfficeViewport3D`, `AgentStatusRail`, & `AgentInspector` (graceful local-demo fallback; cutover TUS Supabase disiapkan untuk `P4-00`).
 - [ ] **P3-03 (Asset Generator Pipelines di Ruang Forge)**:
   - Integrasi generator aset hemat biaya:
     - Sprite VFX & animasi pixel (`pixelfx` - MIT, berjalan ringan).

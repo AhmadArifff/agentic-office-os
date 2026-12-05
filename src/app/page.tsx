@@ -70,6 +70,7 @@ interface AuthMeState {
     id: string;
     name: string;
     slug: string;
+    activeSkinPack?: string;
     memberRole: string;
   } | null;
   rosterStats: { totalRoles: number; activeOnFloor: number } | null;
@@ -273,7 +274,31 @@ export default function AgenticOfficePage() {
         activeFloorCount?: number;
         maxActiveFloor?: number;
       };
-      if (data.roster) setRosterItems(data.roster);
+      if (data.roster) {
+        setRosterItems(data.roster);
+        const nextUrls: Record<string, { url: string; ext: 'vrm' | 'glb' }> = {};
+        const nextLabels: Record<string, string> = {};
+        for (const hero of HERO_AGENTS) {
+          const match = data.roster.find((r) => r.roleId === hero.roleId);
+          if (match?.avatarLabel && match.avatarUrl) {
+            nextUrls[hero.id] = {
+              url: match.avatarUrl,
+              ext: match.avatarExt === 'glb' ? 'glb' : 'vrm',
+            };
+            nextLabels[hero.id] = match.avatarLabel;
+          } else if (match) {
+            nextUrls[hero.id] = { url: hero.defaultVrmUrl, ext: 'vrm' };
+          }
+        }
+        for (const item of data.roster) {
+          const isHero = HERO_AGENTS.some((h) => h.roleId === item.roleId);
+          if (!isHero && item.avatarLabel) {
+            nextLabels[item.roleId] = item.avatarLabel;
+          }
+        }
+        setCustomAvatarUrls(nextUrls);
+        setCustomAvatarLabels(nextLabels);
+      }
       if (typeof data.activeFloorCount === 'number') {
         setActiveFloorCount(data.activeFloorCount);
       }
@@ -327,6 +352,12 @@ export default function AgenticOfficePage() {
         providerKeys: data.providerKeys ?? [],
       });
       if (isAuthed) {
+        if (
+          data.workspace?.activeSkinPack === 'vrm_stylized' ||
+          data.workspace?.activeSkinPack === 'glb_semireal'
+        ) {
+          setActiveSkinPack(data.workspace.activeSkinPack);
+        }
         void loadWorkspaceRuns();
         void loadWorkspaceRoster();
         void loadWorkspaceLayout();
@@ -338,6 +369,9 @@ export default function AgenticOfficePage() {
         setPlacedProps([]);
         setLayoutVersion(1);
         setLayoutDirty(false);
+        setActiveSkinPack('vrm_stylized');
+        setCustomAvatarUrls({});
+        setCustomAvatarLabels({});
       }
     } catch {
       setAuthState((prev) => ({ ...prev, loaded: true }));
@@ -583,6 +617,22 @@ export default function AgenticOfficePage() {
     () =>
       HERO_AGENTS.find((a) => a.id === selectedAgentId) ?? HERO_AGENTS[1],
     [selectedAgentId]
+  );
+
+  const customDisplayNames = useMemo<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    for (const hero of HERO_AGENTS) {
+      const match = rosterItems.find((r) => r.roleId === hero.roleId);
+      if (match?.displayName) {
+        map[hero.id] = match.displayName;
+      }
+    }
+    return map;
+  }, [rosterItems]);
+
+  const selectedRosterItem = useMemo(
+    () => rosterItems.find((r) => r.roleId === selectedAgent.roleId),
+    [rosterItems, selectedAgent.roleId]
   );
 
   const handleSelectAgent = useCallback((agentId: string) => {
@@ -1108,44 +1158,235 @@ export default function AgenticOfficePage() {
     }));
   }, [clearSimTimers]);
 
-  const handleUploadAvatarFile = useCallback(
-    (agentId: string, file: File) => {
-      const ext = file.name.toLowerCase().endsWith('.glb') ? 'glb' : 'vrm';
-      const blobUrl = URL.createObjectURL(file);
-      setCustomAvatarUrls((prev) => ({
-        ...prev,
-        [agentId]: { url: blobUrl, ext },
-      }));
-      setCustomAvatarLabels((prev) => ({ ...prev, [agentId]: file.name }));
-      if (ext === 'glb') {
-        setActiveSkinPack('glb_semireal');
+  const handleChangeSkinPack = useCallback(
+    async (pack: SkinPackId) => {
+      setActiveSkinPack(pack);
+      if (!authState.authenticated) {
+        pushLog(
+          'System',
+          `Skin Pack preset diubah -> ${
+            pack === 'vrm_stylized' ? 'Style 1 (VRM Halus)' : 'Style 2 (Semi-Real GLB)'
+          }`,
+          'info'
+        );
+        return;
       }
-      const hero = HERO_AGENTS.find((a) => a.id === agentId);
+      try {
+        const res = await fetch('/api/workspace/skin-pack', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ activeSkinPack: pack }),
+        });
+        const data = (await res.json()) as {
+          error?: string;
+          activeSkinPack?: SkinPackId;
+        };
+        if (!res.ok) {
+          setLiveOodaError(data.error ?? 'Gagal menyimpan skin pack workspace.');
+          return;
+        }
+        pushLog(
+          'System',
+          `Skin Pack workspace tersimpan -> ${
+            pack === 'vrm_stylized' ? 'Style 1 (VRM Halus)' : 'Style 2 (Semi-Real GLB)'
+          }`,
+          'info'
+        );
+        await loadWorkspaceRoster();
+      } catch {
+        setLiveOodaError('Gagal menghubungi server untuk mengubah skin pack.');
+      }
+    },
+    [authState.authenticated, loadWorkspaceRoster, pushLog]
+  );
+
+  const handleSaveAgentLoadout = useCallback(
+    async (payload: {
+      roleId: string;
+      displayName: string;
+      skinPack: SkinPackId;
+      equippedSkills: string[];
+    }): Promise<{ ok: boolean; message: string }> => {
+      if (!authState.authenticated) {
+        return {
+          ok: false,
+          message: 'Masuk terlebih dahulu untuk menyimpan perubahan ke Prisma lokal.',
+        };
+      }
+      try {
+        const res = await fetch('/api/roster', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = (await res.json()) as {
+          error?: string;
+          agent?: WorkspaceRosterItem;
+        };
+        if (!res.ok) {
+          return {
+            ok: false,
+            message: data.error ?? 'Gagal menyimpan konfigurasi agen.',
+          };
+        }
+        if (data.agent) {
+          setRosterItems((prev) =>
+            prev.map((item) =>
+              item.roleId === payload.roleId ? data.agent! : item
+            )
+          );
+        } else {
+          await loadWorkspaceRoster();
+        }
+        pushLog(
+          payload.displayName,
+          `Loadout diperbarui (${payload.equippedSkills.length} skill aktif, ${payload.skinPack}).`,
+          'info'
+        );
+        return {
+          ok: true,
+          message: `Profil & loadout ${payload.displayName} tersimpan ke Prisma lokal.`,
+        };
+      } catch {
+        return { ok: false, message: 'Gagal terhubung ke server /api/roster.' };
+      }
+    },
+    [authState.authenticated, loadWorkspaceRoster, pushLog]
+  );
+
+  const handleUploadAvatarFile = useCallback(
+    async (roleIdOrHeroId: string, file: File) => {
+      const hero = HERO_AGENTS.find(
+        (a) => a.roleId === roleIdOrHeroId || a.id === roleIdOrHeroId
+      );
+      const targetRoleId = hero?.roleId ?? roleIdOrHeroId;
+      const targetKey = hero?.id ?? targetRoleId;
+
+      if (!authState.authenticated) {
+        const ext = file.name.toLowerCase().endsWith('.glb') ? 'glb' : 'vrm';
+        const blobUrl = URL.createObjectURL(file);
+        if (hero) {
+          setCustomAvatarUrls((prev) => ({
+            ...prev,
+            [hero.id]: { url: blobUrl, ext },
+          }));
+        }
+        setCustomAvatarLabels((prev) => ({ ...prev, [targetKey]: file.name }));
+        if (ext === 'glb') {
+          setActiveSkinPack('glb_semireal');
+        }
+        pushLog(
+          hero?.name ?? targetRoleId,
+          `Preview avatar diperbarui live -> ${file.name} (${ext.toUpperCase()})`,
+          'info'
+        );
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append('roleId', targetRoleId);
+      formData.append('file', file);
+
+      const res = await fetch('/api/roster/avatar', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        avatarUrl?: string;
+        avatarExt?: 'vrm' | 'glb';
+        avatarLabel?: string;
+      };
+      if (!res.ok || !data.avatarUrl) {
+        const msg = data.error ?? 'Gagal mengunggah avatar 3D ke workspace.';
+        setLiveOodaError(msg);
+        throw new Error(msg);
+      }
+
+      if (hero) {
+        setCustomAvatarUrls((prev) => ({
+          ...prev,
+          [hero.id]: {
+            url: data.avatarUrl!,
+            ext: data.avatarExt === 'glb' ? 'glb' : 'vrm',
+          },
+        }));
+      }
+      setCustomAvatarLabels((prev) => ({
+        ...prev,
+        [targetKey]: data.avatarLabel ?? file.name,
+      }));
       pushLog(
-        hero?.name ?? agentId,
-        `Skin diperbarui live -> ${file.name} (${ext.toUpperCase()})`,
+        hero?.name ?? targetRoleId,
+        `Avatar persisten disimpan -> ${file.name}`,
         'info'
       );
+      await loadWorkspaceRoster();
     },
-    [pushLog]
+    [authState.authenticated, loadWorkspaceRoster, pushLog]
   );
 
   const handleResetAvatar = useCallback(
-    (agentId: string) => {
-      const hero = HERO_AGENTS.find((a) => a.id === agentId);
-      if (!hero) return;
-      setCustomAvatarUrls((prev) => ({
-        ...prev,
-        [agentId]: { url: hero.defaultVrmUrl, ext: 'vrm' },
-      }));
-      setCustomAvatarLabels((prev) => {
-        const copy = { ...prev };
-        delete copy[agentId];
-        return copy;
-      });
-      pushLog(hero.name, 'Dikembalikan ke sampel default Style 1 VRM.', 'info');
+    async (roleIdOrHeroId: string) => {
+      const hero = HERO_AGENTS.find(
+        (a) => a.roleId === roleIdOrHeroId || a.id === roleIdOrHeroId
+      );
+      const targetRoleId = hero?.roleId ?? roleIdOrHeroId;
+      const targetKey = hero?.id ?? targetRoleId;
+
+      if (!authState.authenticated) {
+        if (hero) {
+          setCustomAvatarUrls((prev) => ({
+            ...prev,
+            [hero.id]: { url: hero.defaultVrmUrl, ext: 'vrm' },
+          }));
+        }
+        setCustomAvatarLabels((prev) => {
+          const copy = { ...prev };
+          delete copy[targetKey];
+          return copy;
+        });
+        pushLog(
+          hero?.name ?? targetRoleId,
+          'Dikembalikan ke sampel default Style 1 VRM.',
+          'info'
+        );
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/roster', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ roleId: targetRoleId, resetAvatar: true }),
+        });
+        const data = (await res.json()) as { error?: string };
+        if (!res.ok) {
+          setLiveOodaError(data.error ?? 'Gagal mereset avatar agen.');
+          return;
+        }
+        if (hero) {
+          setCustomAvatarUrls((prev) => ({
+            ...prev,
+            [hero.id]: { url: hero.defaultVrmUrl, ext: 'vrm' },
+          }));
+        }
+        setCustomAvatarLabels((prev) => {
+          const copy = { ...prev };
+          delete copy[targetKey];
+          return copy;
+        });
+        pushLog(
+          hero?.name ?? targetRoleId,
+          'Avatar dikembalikan ke paket default & berkas lama dibersihkan.',
+          'info'
+        );
+        await loadWorkspaceRoster();
+      } catch {
+        setLiveOodaError('Gagal menghubungi server untuk reset avatar.');
+      }
     },
-    [pushLog]
+    [authState.authenticated, loadWorkspaceRoster, pushLog]
   );
 
   const handleUploadVrmaFile = useCallback(
@@ -1466,6 +1707,7 @@ export default function AgenticOfficePage() {
               autopilotActive={autopilotEffectiveActive}
               manualPoseNotice={manualPoseNotice}
               onNpcActivityUpdate={handleNpcActivityUpdate}
+              customDisplayNames={customDisplayNames}
             />
 
             {/* Floating Camera & Hero Dock (Glass Overlay #1 of 2 max per DESIGN.md R-10) */}
@@ -1512,7 +1754,7 @@ export default function AgenticOfficePage() {
                           : 'text-[#9AA8BC] hover:text-[#ECF1F7]'
                       }`}
                     >
-                      {hero.name}
+                      {customDisplayNames[hero.id] ?? hero.name}
                     </button>
                   );
                 })}
@@ -1707,6 +1949,8 @@ export default function AgenticOfficePage() {
               onTriggerWalkTest={handleTriggerWalkTest}
               logs={logs}
               customSkinLabel={customAvatarLabels[selectedAgent.id]}
+              displayNameOverride={selectedRosterItem?.displayName}
+              equippedSkillsOverride={selectedRosterItem?.equippedSkills}
               currentActivity={
                 autopilotEffectiveActive
                   ? npcActivities[selectedAgent.id]
@@ -1743,13 +1987,16 @@ export default function AgenticOfficePage() {
           <div className="min-w-0 flex-1">
             <AssetForgePanel
               activeSkinPack={activeSkinPack}
-              onChangeSkinPack={setActiveSkinPack}
+              onChangeSkinPack={(pack) => void handleChangeSkinPack(pack)}
               customAvatarLabels={customAvatarLabels}
               onUploadAvatarFile={handleUploadAvatarFile}
               onResetAvatar={handleResetAvatar}
               onUploadVrmaFile={handleUploadVrmaFile}
               customVrmaLabel={customVrmaLabel}
               onJumpToOffice={() => setActiveTab('office')}
+              authenticated={authState.authenticated}
+              rosterItems={rosterItems}
+              onSaveAgentLoadout={handleSaveAgentLoadout}
             />
           </div>
         )}
