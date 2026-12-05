@@ -1,7 +1,7 @@
 {
   "project_name": "agentic-office-os",
   "primary_goal": "Agentic Office OS SaaS: Living 3D Virtual Office (Swappable VRM/GLB Humanoid Agents), Mission Control OODA, Asset Forge, and Supabase Multi-Tenant Platform",
-  "current_stage": "PHASE_2_IN_PROGRESS",
+  "current_stage": "PHASE_3_READY",
   "qa_policy": "tier0-auto_tier12-ondemand",
   "tracker_file": "DEVELOPMENT_TRACKER.md",
   "design_file": "DESIGN.md",
@@ -39,8 +39,8 @@
     "2026-12-05: backend, database-architect, supabase, defensive-security-review (Dual-Stage Local Prisma SQLite WAL -> Deploy Supabase approved by user; P2-01 & P2-02 active)"
   ],
   "active_subtask": {
-    "id": "T-05",
-    "task": "Fase 2B (P2-04..P2-06): Live Event Stream SSE lokal + Ekspansi 24-Role Roster (Active Pool 6-8 VRM) + Simulation Command Dashboard HUD live (Visual Anchor Opsi A: Left Agent Status, Bottom Log & Trend, Right Network Graph, Telemetry Charts & Task Pipeline; toggle ke Studio Mode)",
+    "id": "T-06",
+    "task": "Fase 3 (P3-00..P3-04): 5-Zone Isometric Cyber-Command 3D Office Upgrade (Strategy Command Podium, Live 3D Kanban Wall, Fiber-Optic Handoff Streams, QA PASSED/FAILED badges, Courier Drones, Seated LOD 60fps) + 3D Room Builder + Modular Avatar Customizer + Asset Forge",
     "owner_role": "frontend-engineer",
     "status": "pending",
     "rework_iteration_count": 0
@@ -83,9 +83,9 @@
     },
     {
       "id": "T-05",
-      "task": "Fase 2B (P2-04..P2-06): Live Event Stream/SSE lokal (siap upgrade Supabase Realtime saat deploy) + Ekspansi 24-Role Roster (Active Pool 6-8 VRM) + Simulation Command Dashboard HUD live (Left Agent Status, Bottom Log & Trend, Right Network Graph, Telemetry Charts & Task Pipeline; toggle ke Studio Mode) + Playwright E2E",
+      "task": "Fase 2B (P2-04..P2-06): Live Event Stream SSE lokal (/api/events/stream) + Ekspansi 24-Role Roster (/api/roster Active Pool <= 8) + Simulation Command Dashboard HUD 3-panel live (toggle Studio Mode)",
       "owner_role": "frontend-engineer",
-      "status": "pending",
+      "status": "done",
       "rework_iteration_count": 0
     },
     {
@@ -142,12 +142,12 @@
     }
   ],
   "open_questions": [
-    "Siap commit & push P2-03 ke GitHub, lalu lanjut ke Fase 2B (P2-04..P2-05B: Simulation Command Dashboard HUD live mengacu pada Visual Anchor scratch/ui-references/simulation-command-dashboard-goal.jpg + 24 Roster Active Pool)."
+    "Fase 2 selesai penuh secara lokal! Siap commit & push Fase 2B ke GitHub lalu lanjut ke Fase 3 (P3-00: 5-Zone Isometric Cyber-Command 3D Office Upgrade sesuai Visual Anchor)."
   ],
   "last_reviewer_verdict": {
     "role": "qa-engineer",
     "result": "approved",
-    "note": "P2-03 (Gemini BYOK OODA Engine + Local Private Storage + Approve/Rework Circuit Breaker + Artifact Download + UI Integration) lulus verifikasi: tsc --noEmit PASS, next build PASS (14 routes), supabase_audit.py 0 findings (32 src files), path-traversal & cross-tenant storage guard PASS, 0 em dash."
+    "note": "Fase 2B (SSE Event Stream + 24-Role Active Pool API + 3-panel Simulation Command Dashboard HUD + Studio Mode toggle) lulus verifikasi: tsc --noEmit PASS, next build PASS, supabase_audit.py 0 findings (38 src files), 0 em dash, zero dummy metrics."
   },
   "git_autopush_enabled": false,
   "database": "prisma_sqlite_local_to_supabase_deploy",

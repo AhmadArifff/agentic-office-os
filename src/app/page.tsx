@@ -9,10 +9,12 @@ import {
   Compass,
   Download,
   KeyRound,
+  LayoutDashboard,
   Loader2,
   LogIn,
   LogOut,
   Moon,
+  PanelRight,
   Play,
   RotateCcw,
   Send,
@@ -42,6 +44,12 @@ import {
   ProviderKeySummary,
   ProviderKeysModal,
 } from '@/components/ProviderKeysModal';
+import {
+  AgentStatusRail,
+  WorkspaceRosterItem,
+} from '@/components/command/AgentStatusRail';
+import { SimulationBottomDock } from '@/components/command/SimulationBottomDock';
+import { TelemetryRightRail } from '@/components/command/TelemetryRightRail';
 import type { LightingPreset } from '@/lib/office-scene';
 import type { SerializedOodaRun } from '@/lib/ooda/engine';
 
@@ -60,6 +68,7 @@ interface AuthMeState {
 }
 
 type WorkspaceTab = 'office' | 'mission' | 'forge';
+type OfficeLayoutMode = 'command' | 'studio';
 
 function formatNow(): string {
   const now = new Date();
@@ -100,6 +109,8 @@ const INITIAL_LOGS: ActivityLogEntry[] = [
 
 export default function AgenticOfficePage() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('office');
+  const [officeLayoutMode, setOfficeLayoutMode] =
+    useState<OfficeLayoutMode>('command');
   const [selectedAgentId, setSelectedAgentId] = useState<string>('raka');
   const [agentStates, setAgentStates] =
     useState<Record<string, AgentAnimState>>(INITIAL_STATES);
@@ -138,6 +149,11 @@ export default function AgenticOfficePage() {
   const [liveOodaBusy, setLiveOodaBusy] = useState<boolean>(false);
   const [liveOodaError, setLiveOodaError] = useState<string | null>(null);
   const [reworkNote, setReworkNote] = useState<string>('');
+  const [rosterItems, setRosterItems] = useState<WorkspaceRosterItem[]>([]);
+  const [activeFloorCount, setActiveFloorCount] = useState<number>(4);
+  const [maxActiveFloor, setMaxActiveFloor] = useState<number>(8);
+  const [togglingRoleId, setTogglingRoleId] = useState<string | null>(null);
+  const [sseConnected, setSseConnected] = useState<boolean>(false);
   const [authState, setAuthState] = useState<AuthMeState>({
     loaded: false,
     authenticated: false,
@@ -151,6 +167,27 @@ export default function AgenticOfficePage() {
     () => authState.providerKeys.some((k) => k.provider === 'gemini'),
     [authState.providerKeys]
   );
+
+  const loadWorkspaceRoster = useCallback(async () => {
+    try {
+      const res = await fetch('/api/roster', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        roster?: WorkspaceRosterItem[];
+        activeFloorCount?: number;
+        maxActiveFloor?: number;
+      };
+      if (data.roster) setRosterItems(data.roster);
+      if (typeof data.activeFloorCount === 'number') {
+        setActiveFloorCount(data.activeFloorCount);
+      }
+      if (typeof data.maxActiveFloor === 'number') {
+        setMaxActiveFloor(data.maxActiveFloor);
+      }
+    } catch {
+      // Keep fallback static roster
+    }
+  }, []);
 
   const loadWorkspaceRuns = useCallback(async () => {
     try {
@@ -195,18 +232,105 @@ export default function AgenticOfficePage() {
       });
       if (isAuthed) {
         void loadWorkspaceRuns();
+        void loadWorkspaceRoster();
       } else {
         setLiveRuns([]);
         setActiveLiveRun(null);
+        setRosterItems([]);
+        setActiveFloorCount(4);
       }
     } catch {
       setAuthState((prev) => ({ ...prev, loaded: true }));
     }
-  }, [loadWorkspaceRuns]);
+  }, [loadWorkspaceRoster, loadWorkspaceRuns]);
 
   useEffect(() => {
     void refreshAuthState();
   }, [refreshAuthState]);
+
+  const handleToggleRoleActive = useCallback(
+    async (roleId: string, nextActive: boolean) => {
+      if (!authState.authenticated) return;
+      setTogglingRoleId(roleId);
+      setLiveOodaError(null);
+      try {
+        const res = await fetch('/api/roster', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ roleId, isActiveOnFloor: nextActive }),
+        });
+        const data = (await res.json()) as {
+          error?: string;
+          activeFloorCount?: number;
+        };
+        if (!res.ok) {
+          setLiveOodaError(data.error ?? 'Gagal mengubah status roster.');
+          return;
+        }
+        setRosterItems((prev) =>
+          prev.map((item) =>
+            item.roleId === roleId
+              ? { ...item, isActiveOnFloor: nextActive }
+              : item
+          )
+        );
+        if (typeof data.activeFloorCount === 'number') {
+          setActiveFloorCount(data.activeFloorCount);
+        }
+      } finally {
+        setTogglingRoleId(null);
+      }
+    },
+    [authState.authenticated]
+  );
+
+  // Subscribe to workspace-scoped Server-Sent Events stream when authenticated
+  useEffect(() => {
+    if (!authState.authenticated) {
+      setSseConnected(false);
+      return;
+    }
+
+    const es = new EventSource('/api/events/stream');
+    es.addEventListener('connected', () => {
+      setSseConnected(true);
+    });
+    es.addEventListener('handoff', (evt) => {
+      try {
+        const parsed = JSON.parse((evt as MessageEvent).data) as {
+          payload?: { fromRole?: string; summary?: string };
+        };
+        if (parsed.payload?.summary) {
+          setLogs((prev) => [
+            {
+              id: `sse-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+              time: formatNow(),
+              agentName: parsed.payload?.fromRole ?? 'OODA',
+              text: parsed.payload?.summary ?? '',
+              tone: 'build',
+            },
+            ...prev.slice(0, 29),
+          ]);
+        }
+      } catch {
+        // Ignore malformed event
+      }
+    });
+    es.addEventListener('run_updated', () => {
+      void loadWorkspaceRuns();
+    });
+    es.addEventListener('roster_updated', () => {
+      void loadWorkspaceRoster();
+    });
+    es.onerror = () => {
+      setSseConnected(false);
+    };
+
+    return () => {
+      es.close();
+      setSseConnected(false);
+    };
+  }, [authState.authenticated, loadWorkspaceRoster, loadWorkspaceRuns]);
 
   const handleLogout = useCallback(async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -882,8 +1006,33 @@ export default function AgenticOfficePage() {
           </button>
         </nav>
 
-        {/* Right Controls: BYOK Vault + Account + Simulation Trigger + Day/Night Lighting */}
+        {/* Right Controls: Layout Mode + BYOK Vault + Account + Lighting + OODA Trigger */}
         <div className="flex items-center gap-2">
+          {activeTab === 'office' && (
+            <button
+              type="button"
+              onClick={() =>
+                setOfficeLayoutMode((m) =>
+                  m === 'command' ? 'studio' : 'command'
+                )
+              }
+              title="Beralih antara Simulation Command Dashboard dan Studio Mode"
+              className="hidden items-center gap-1.5 rounded-md border border-[#253041] bg-[#18202C] px-2.5 py-1.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#38BDF8] hover:text-[#ECF1F7] lg:flex"
+            >
+              {officeLayoutMode === 'command' ? (
+                <>
+                  <PanelRight className="h-3.5 w-3.5 text-[#38BDF8]" />
+                  <span>Studio Mode</span>
+                </>
+              ) : (
+                <>
+                  <LayoutDashboard className="h-3.5 w-3.5 text-[#38BDF8]" />
+                  <span>Command HUD</span>
+                </>
+              )}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setVaultModalOpen(true)}
@@ -986,7 +1135,27 @@ export default function AgenticOfficePage() {
 
       {/* Main Content Workspace */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {/* Persistent 3D Living Office Canvas + Floating Camera Dock & Approval Toast */}
+        {/* Left Agent Status Rail (Simulation Command Dashboard mode on lg+) */}
+        {activeTab === 'office' && officeLayoutMode === 'command' && (
+          <div className="hidden h-full lg:block">
+            <AgentStatusRail
+              selectedAgentId={selectedAgentId}
+              agentStates={agentStates}
+              onFocusHeroAgent={handleFocusAgent}
+              rosterItems={rosterItems}
+              activeFloorCount={activeFloorCount}
+              maxActiveFloor={maxActiveFloor}
+              authenticated={authState.authenticated}
+              togglingRoleId={togglingRoleId}
+              onToggleRoleActive={(roleId, next) =>
+                void handleToggleRoleActive(roleId, next)
+              }
+              liveRuns={liveRuns}
+            />
+          </div>
+        )}
+
+        {/* Persistent 3D Living Office Canvas + Floating Camera Dock, Bottom Log Dock & Command Bar */}
         <div
           className={`relative flex min-w-0 flex-1 flex-col ${
             activeTab === 'office' ? 'flex' : 'hidden'
@@ -1158,6 +1327,15 @@ export default function AgenticOfficePage() {
             )}
           </div>
 
+          {/* Simulation Command Bottom Dock (LIVE SIMULATION LOG + TREN SKOR QA) */}
+          {officeLayoutMode === 'command' && (
+            <SimulationBottomDock
+              logs={logs}
+              liveRuns={liveRuns}
+              sseConnected={sseConnected}
+            />
+          )}
+
           {/* Bottom Quick Command Bar */}
           <form
             onSubmit={handleSubmitCommand}
@@ -1190,8 +1368,19 @@ export default function AgenticOfficePage() {
           </form>
         </div>
 
-        {/* Right Agent Inspector Sidebar (visible in Office 3D mode on lg+) */}
-        {activeTab === 'office' && (
+        {/* Right Rail: Telemetry Stack in Command Mode OR Agent Inspector in Studio Mode */}
+        {activeTab === 'office' && officeLayoutMode === 'command' && (
+          <div className="hidden h-full lg:block">
+            <TelemetryRightRail
+              oodaStage={oodaStage}
+              reworkCount={reworkCount}
+              liveRuns={liveRuns}
+              activeLiveRun={activeLiveRun}
+            />
+          </div>
+        )}
+
+        {activeTab === 'office' && officeLayoutMode === 'studio' && (
           <div className="hidden w-80 shrink-0 lg:block xl:w-96">
             <AgentInspector
               agent={selectedAgent}
@@ -1215,6 +1404,14 @@ export default function AgenticOfficePage() {
               onSelectHeroAgent={handleFocusAgent}
               liveRuns={liveRuns}
               activeLiveRun={activeLiveRun}
+              rosterItems={rosterItems}
+              activeFloorCount={activeFloorCount}
+              maxActiveFloor={maxActiveFloor}
+              authenticated={authState.authenticated}
+              togglingRoleId={togglingRoleId}
+              onToggleRoleActive={(roleId, next) =>
+                void handleToggleRoleActive(roleId, next)
+              }
             />
           </div>
         )}

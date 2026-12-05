@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { FULL_24_ROSTER, RoleTier } from '@/data/roster';
 import type { SerializedOodaRun } from '@/lib/ooda/engine';
+import type { WorkspaceRosterItem } from '@/components/command/AgentStatusRail';
 
 interface MissionControlViewProps {
   oodaStage: string;
@@ -20,6 +21,12 @@ interface MissionControlViewProps {
   onSelectHeroAgent: (agentId: string) => void;
   liveRuns?: SerializedOodaRun[];
   activeLiveRun?: SerializedOodaRun | null;
+  rosterItems?: WorkspaceRosterItem[];
+  activeFloorCount?: number;
+  maxActiveFloor?: number;
+  authenticated?: boolean;
+  togglingRoleId?: string | null;
+  onToggleRoleActive?: (roleId: string, nextActive: boolean) => void;
 }
 
 function formatMicrosUsd(micros: number): string {
@@ -40,9 +47,23 @@ export function MissionControlView({
   onSelectHeroAgent,
   liveRuns = [],
   activeLiveRun = null,
+  rosterItems = [],
+  activeFloorCount = 4,
+  maxActiveFloor = 8,
+  authenticated = false,
+  togglingRoleId = null,
+  onToggleRoleActive,
 }: MissionControlViewProps) {
   const [tierFilter, setTierFilter] = useState<'all' | RoleTier>('all');
   const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
+
+  const rosterByRoleId = rosterItems.reduce(
+    (acc, item) => {
+      acc[item.roleId] = item;
+      return acc;
+    },
+    {} as Record<string, WorkspaceRosterItem>
+  );
 
   const filteredRoster =
     tierFilter === 'all'
@@ -231,7 +252,7 @@ export function MissionControlView({
             <div className="flex items-center gap-2">
               <Users className="h-4 w-4 text-[#38BDF8]" />
               <h2 className="text-sm font-semibold text-[#ECF1F7]">
-                Direktori 24 Peran Agen (4 Hero Aktif Fase 1 + 20 Slot Fase 2)
+                Direktori 24 Peran Agen (Active Pool 3D: {activeFloorCount}/{maxActiveFloor})
               </h2>
             </div>
 
@@ -267,41 +288,71 @@ export function MissionControlView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#253041]/60">
-                {filteredRoster.map((role) => (
-                  <tr
-                    key={role.roleId}
-                    className="transition-colors hover:bg-[#18202C]/70"
-                  >
-                    <td className="px-4 py-2.5 font-semibold text-[#ECF1F7]">
-                      {role.defaultName}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-[#CBD5E1]">
-                      {role.roleId}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono uppercase text-[#9AA8BC]">
-                      {role.tier}
-                    </td>
-                    <td className="px-4 py-2.5 text-[#9AA8BC]">{role.summary}</td>
-                    <td className="px-4 py-2.5">
-                      {role.activeInPhase1 ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onSelectHeroAgent(role.defaultName.toLowerCase())
-                          }
-                          className="inline-flex items-center gap-1 rounded bg-[#10B981]/15 px-2 py-0.5 font-mono text-[11px] text-[#10B981] hover:bg-[#10B981]/25"
-                        >
-                          <CheckCircle2 className="h-3 w-3" />
-                          Aktif di 3D (Lihat)
-                        </button>
-                      ) : (
-                        <span className="font-mono text-[11px] text-[#7A8A9F]">
-                          Fase 2 Roster
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {filteredRoster.map((role) => {
+                  const dbItem = rosterByRoleId[role.roleId];
+                  const isActive = dbItem
+                    ? dbItem.isActiveOnFloor
+                    : role.activeInPhase1;
+                  const isBusy = togglingRoleId === role.roleId;
+
+                  return (
+                    <tr
+                      key={role.roleId}
+                      className="transition-colors hover:bg-[#18202C]/70"
+                    >
+                      <td className="px-4 py-2.5 font-semibold text-[#ECF1F7]">
+                        {dbItem?.displayName ?? role.defaultName}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-[#CBD5E1]">
+                        {role.roleId}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono uppercase text-[#9AA8BC]">
+                        {role.tier}
+                      </td>
+                      <td className="px-4 py-2.5 text-[#9AA8BC]">{role.summary}</td>
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center gap-2">
+                          {role.activeInPhase1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onSelectHeroAgent(role.defaultName.toLowerCase())
+                              }
+                              className="inline-flex items-center gap-1 rounded bg-[#38BDF8]/15 px-2 py-0.5 font-mono text-[11px] text-[#38BDF8] hover:bg-[#38BDF8]/25"
+                            >
+                              <CheckCircle2 className="h-3 w-3" />
+                              Fokus 3D
+                            </button>
+                          )}
+                          {authenticated && onToggleRoleActive ? (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                onToggleRoleActive(role.roleId, !isActive)
+                              }
+                              className={`rounded px-2 py-0.5 font-mono text-[11px] transition-colors disabled:opacity-50 ${
+                                isActive
+                                  ? 'bg-[#10B981]/15 text-[#10B981] hover:bg-[#10B981]/25'
+                                  : 'border border-[#253041] bg-[#18202C] text-[#9AA8BC] hover:border-[#38BDF8] hover:text-[#ECF1F7]'
+                              }`}
+                            >
+                              {isActive ? 'Aktif di Lantai' : 'Aktifkan'}
+                            </button>
+                          ) : (
+                            <span
+                              className={`font-mono text-[11px] ${
+                                isActive ? 'text-[#10B981]' : 'text-[#7A8A9F]'
+                              }`}
+                            >
+                              {isActive ? 'Aktif di 3D' : 'Standby'}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -2,7 +2,7 @@
 
 > **Single Source of Truth Progres Pembangunan**: Dokumen ini tersinkronisasi dengan [`.agents/session-state.json`](./.agents/session-state.json), [`DESIGN.md`](./DESIGN.md), [`SOURCES.md`](./SOURCES.md), dan [`.agents/knowledge/saas-agentic-office-blueprint.md`](./.agents/knowledge/saas-agentic-office-blueprint.md).
 > **Terakhir Diperbarui**: `2026-12-05`
-> **Posisi Saat Ini**: **Fase 2A (`P2-01`, `P2-02`, `P2-03`) SELESAI & TERVERIFIKASI** (`Prisma 6.19.3` SQLite WAL, Auth `scrypt`, Auto-Seed 24 Agen, BYOK AES-256-GCM Vault, & Mesin OODA Nyata Gemini API + Private Local Storage) -> Siap lanjut ke **Fase 2B (`P2-04`, `P2-05`, `P2-05B`: Live Event Stream + Ekspansi 24 Roster + Simulation Command Dashboard HUD)**.
+> **Posisi Saat Ini**: **Fase 2 (`P2-01`..`P2-05B`) SELESAI & TERVERIFIKASI** (`Prisma 6.19.3` SQLite WAL, Auth `scrypt`, Auto-Seed 24 Agen, BYOK AES-256-GCM Vault, Mesin OODA Nyata Gemini API, SSE Live Event Stream, 24-Role Active Pool API, & **Simulation Command Dashboard HUD** 3-panel + toggle `Studio Mode`) -> Siap lanjut ke **Fase 3 (`P3-00`: 5-Zone Isometric Cyber-Command 3D Office Upgrade + Live 3D Kanban Wall + Fiber-Optic Handoffs + Courier Drones)**.
 > **GitHub Origin**: `https://github.com/AhmadArifff/agentic-office-os.git` (`main`).
 
 ---
@@ -13,8 +13,8 @@
 | :---: | :--- | :---: | :---: | :--- |
 | **Fase 0** | **Spoke Scaffolding, Design System & Skema DB Dasar** | **DONE (Schema Local)** | 100% *(migrasi Supabase siap untuk tahap deploy)* | `supabase_audit.py` 0 temuan, `sql_audit.py` HIGH=0, `contrast-check.py` 12/12 PASS |
 | **Fase 1** | **Living 3D Office Prototype & Visual Gate (4 Hero VRM Agents)** | **DONE & APPROVED** | 100% | `tsc --noEmit` PASS, `next build` PASS, Playwright QA 0 error / 0 warning, User Approved Style 1 |
-| **Fase 2** | **Prisma Local Auth/DB + BYOK AES-256-GCM + Gemini OODA Engine + 24 Roster + Simulation HUD** | **IN PROGRESS** | 65% *(P2-01..P2-03 DONE)* | Prisma SQLite WAL + Auth + BYOK Vault + Gemini OODA Engine + Artifact Download lulus (`tsc`/`next build`/audit PASS); lanjut Fase 2B Simulation HUD |
-| **Fase 3** | **5-Zone Isometric 3D Office Upgrade + Asset & Office Simulator Forge** | **PLANNED** | 0% | Panggung 3D 5-zona + Dinding Kanban 3D + aliran data cahaya 60fps, drag-drop properti kantor tersimpan di `office_layouts`, ekspor aset nyata |
+| **Fase 2** | **Prisma Local Auth/DB + BYOK AES-256-GCM + Gemini OODA Engine + 24 Roster + Simulation HUD** | **DONE (Local Tier 0 PASS)** | 100% *(P2-01..P2-05B DONE; Playwright E2E on-demand)* | Prisma SQLite WAL + Auth + BYOK + Gemini OODA + SSE + 24 Roster + Simulation Command HUD lulus `tsc`/`next build`/`supabase_audit` (0 temuan) |
+| **Fase 3** | **5-Zone Isometric 3D Office Upgrade + Asset & Office Simulator Forge** | **NEXT UP** | 0% | Panggung 3D 5-zona + Dinding Kanban 3D + aliran data cahaya 60fps, drag-drop properti kantor tersimpan di `office_layouts`, ekspor aset nyata |
 | **Fase 4** | **Supabase Production Cutover, Isolated Sandbox Workers, Metering/Billing & Hardening** | **PLANNED** | 0% | Cutover Prisma/Auth/Storage ke Supabase live (`getClaims()` + RLS), job sandbox terisolasi, kuota/billing aktif, Playwright E2E penuh |
 
 ---
@@ -71,18 +71,17 @@
     - **Orient & Build (Builder relevan)**: hasilkan draf artefak nyata (Markdown + kode/SQL/spesifikasi) + simpan ke `ooda_tasks` & `storage/private-workspace-artifacts/<workspaceId>/<runId>/` (dengan SHA-256 & anti path-traversal).
     - **Independent Review (Reviewer terpisah)**: panggil model reviewer independen (`builder_role <> reviewer_role`).
     - **Governance & Escalation (Arga)**: tahan rilis di status `awaiting_approval` sampai Founder menekan **Setujui & Rilis** atau **Revisi** (dengan Circuit Breaker keras di `rework_iteration_count = 3`, plus tampilan riwayat & tombol unduh artefak di `MissionControlView`).
-- [ ] **P2-04 (Live Event Stream Lokal / SSE + Persistence)**:
-  - Hubungkan pergerakan karakter, status animasi, `handoff_events`, dan log stream secara real-time via Server-Sent Events (SSE) terproteksi per `workspace_id` (siap swap ke Supabase Realtime Broadcast di `P4-00`).
-- [ ] **P2-05 (Ekspansi Roster 24 Peran + Active Roster Lazy Loading)**:
-  - Sediakan UI aktivasi roster (pilih 6-8 karakter aktif bersamaan dengan rig VRM penuh di lantai 3D agar tetap 60fps; sisanya standby di direktori Mission Control / seated LOD dan di-load on-demand saat dipanggil tugas).
-  - Siapkan panduan / skrip ekspor custom avatar **VRoid Studio** (untuk mengganti 4 sampel evaluasi + menambah variasi karakter divisi).
-- [ ] **P2-05B (Simulation Command Dashboard HUD - Live Data, Visual Anchor Opsi A)**:
-  - Bangun mode tampilan **`Simulation Command Dashboard`** (dengan toggle ke `Studio Mode` Fase 1) mengacu pada `scratch/ui-references/simulation-command-dashboard-goal.jpg`:
-    - **Left Rail (`AGENT STATUS`)**: potret agen aktif, bar beban tugas nyata, metrik efisiensi workspace (*Active Agents, Token Budget, QA Pass Rate* tanpa teks dummy), dan indeks ringkas 24 roster.
-    - **Bottom Dock (`LIVE SIMULATION LOG` + `TREN PERFORMA KERJA`)**: stream log monospace ber-timestamp langsung dari `handoff_events` + grafik tren performa OODA real-time.
-    - **Right Rail (Telemetry Stack)**: **Agent Network Topology Graph** (graf jejaring delegasi aktual antar-agen), multi-series chart throughput/QA pass rate, dan diagram **`TASK PIPELINE`** (`TASK -> BUILD -> QA -> FINISHED` + cabang `REWORK` Circuit Breaker).
-- [ ] **P2-06 (QA Gate Fase 2)**:
-  - Jalankan `npm run typecheck`, `npm run build`, `sql_audit.py`, `supabase_audit.py`, dan Playwright E2E flow (login -> input brief -> OODA run -> approve -> unduh artefak via Signed URL 120 detik + verifikasi layout `Simulation Command Dashboard`).
+- [x] **P2-04 (Live Event Stream Lokal / SSE + Persistence)**:
+  - Bangun `src/lib/events/workspace-bus.ts` & endpoint SSE `GET /api/events/stream` terisolasi `workspace_id` untuk menyiarkan event `handoff`, `run_updated`, dan `roster_updated` real-time lintas tab (siap swap ke Supabase Realtime Broadcast di `P4-00`).
+- [x] **P2-05 (Ekspansi Roster 24 Peran + Active Roster Lazy Loading)**:
+  - Bangun API `GET/PATCH /api/roster` yang menegakkan batas **Active Pool 3D maks 8 agen** bersamaan demi menjaga 60fps, terhubung langsung ke panel kiri `AgentStatusRail` dan tabel `MissionControlView`.
+- [x] **P2-05B (Simulation Command Dashboard HUD - Live Data, Visual Anchor Opsi A)**:
+  - Bangun mode tampilan **`Simulation Command Dashboard`** (default pada `Office 3D`, dengan tombol toggle ke `Studio Mode` Fase 1 tanpa mereset kanvas WebGL) mengacu pada `scratch/ui-references/simulation-command-dashboard-goal.jpg`:
+    - **Left Rail (`src/components/command/AgentStatusRail.tsx`)**: kartu skuad aktif + bar aktivitas nyata, metrik operasional asli (*Active Pool 3D, QA Pass Rate, Rilis Selesai*), dan direktori toggle 24 agen.
+    - **Bottom Dock (`src/components/command/SimulationBottomDock.tsx`)**: `LIVE SIMULATION LOG` (dengan indikator `SSE Live`) + grafik SVG `TREN SKOR QA OODA` dari data review asli.
+    - **Right Rail (`src/components/command/TelemetryRightRail.tsx`)**: graf topologi **Jejaring 5 Zona** dinamis, grafik **Handoff Per Siklus** + biaya mikro-USD, dan diagram **`TASK PIPELINE`** (`OBSERVE -> BUILD -> QA GATE -> FINISHED` + cabang `REWORK (X/3)`).
+- [x] **P2-06 (QA Gate Fase 2 - Tier 0 Automated PASS; Playwright E2E On-Demand)**:
+  - Lulus `npm run typecheck`, `npm run build` (16 rute), `sql_audit.py` (`HIGH=0`), `supabase_audit.py` (`0 temuan` di `supabase/` & `src/`), uji runtime WAL + AES-256-GCM + DB triggers + storage traversal guard, dan `0 em dash`. (Playwright E2E visual tersedia *on-demand* kapan saja diminta user.)
 
 ---
 

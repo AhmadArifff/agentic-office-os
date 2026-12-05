@@ -5,6 +5,7 @@ import {
   resolveWorkspaceGeminiKey,
 } from '@/lib/ooda/gemini-client';
 import { savePrivateWorkspaceArtifact } from '@/lib/storage/local-artifacts';
+import { publishWorkspaceEvent } from '@/lib/events/workspace-bus';
 
 const BUILDER_ROLE_IDS = FULL_24_ROSTER.filter((r) => r.tier === 'builders').map(
   (r) => r.roleId
@@ -325,6 +326,13 @@ export async function executeOodaRun(params: {
       },
     });
 
+    publishWorkspaceEvent(params.workspaceId, 'handoff', {
+      runId: run.id,
+      fromRole: 'triage-router',
+      toRole: builderRole,
+      summary: `Observe (${observeRes.model}): ${observeSummary}`,
+    });
+
     await prisma.oodaRun.update({
       where: { id: run.id },
       data: { oodaStage: 'orient', estimatedCostMicros: totalCostMicros },
@@ -379,6 +387,13 @@ export async function executeOodaRun(params: {
         toRole: reviewerRole,
         summary: `Build selesai: artefak ${savedFile.originalFilename} (${savedFile.sizeBytes.toString()} byte) dikirim untuk review independen.`,
       },
+    });
+
+    publishWorkspaceEvent(params.workspaceId, 'handoff', {
+      runId: run.id,
+      fromRole: builderRole,
+      toRole: reviewerRole,
+      summary: `Build selesai: artefak ${savedFile.originalFilename} dikirim untuk review independen.`,
     });
 
     await prisma.oodaRun.update({
@@ -462,6 +477,10 @@ export async function executeOodaRun(params: {
     if (!full) {
       throw new Error('Gagal membaca ulang hasil OODA run.');
     }
+    publishWorkspaceEvent(params.workspaceId, 'run_updated', {
+      runId: full.id,
+      oodaStage: full.oodaStage,
+    });
     return full;
   } catch (err) {
     await prisma.oodaRun.update({
@@ -516,6 +535,10 @@ export async function approveOodaRun(
 
   const updated = await getSerializedOodaRun(workspaceId, run.id);
   if (!updated) throw new Error('Gagal memuat status run setelah persetujuan.');
+  publishWorkspaceEvent(workspaceId, 'run_updated', {
+    runId: updated.id,
+    oodaStage: updated.oodaStage,
+  });
   return updated;
 }
 
@@ -569,6 +592,10 @@ export async function reworkOodaRun(params: {
 
     const haltedRun = await getSerializedOodaRun(params.workspaceId, run.id);
     if (!haltedRun) throw new Error('Gagal memuat run setelah Circuit Breaker.');
+    publishWorkspaceEvent(params.workspaceId, 'run_updated', {
+      runId: haltedRun.id,
+      oodaStage: haltedRun.oodaStage,
+    });
     return { run: haltedRun, circuitBreakerTripped: true };
   }
 
@@ -693,5 +720,9 @@ export async function reworkOodaRun(params: {
 
   const updated = await getSerializedOodaRun(params.workspaceId, run.id);
   if (!updated) throw new Error('Gagal memuat ulang run revisi.');
+  publishWorkspaceEvent(params.workspaceId, 'run_updated', {
+    runId: updated.id,
+    oodaStage: updated.oodaStage,
+  });
   return { run: updated, circuitBreakerTripped: false };
 }
